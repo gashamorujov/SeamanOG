@@ -25,7 +25,7 @@ let unsub = null;
 function open() {
   root.innerHTML = `<div class="adm">
     <aside class="adm-side">
-      <div class="adm-brand"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M12 7v14M7.5 11h9M5 15c0 3.3 3.1 6 7 6s7-2.7 7-6"/></svg><div><b>İdarəetmə paneli</b><span>SeamanOG</span></div></div>
+      <div class="adm-brand"><div><b>İdarəetmə paneli</b><span>BY GASHAM</span></div></div>
       <nav class="adm-nav" id="anav">
         <button data-t="overview">İcmal</button><button data-t="sections">Bölmələr</button><button data-t="questions">Suallar</button><button data-t="backup">Ehtiyat nüsxə</button>
       </nav>
@@ -113,7 +113,7 @@ function questions(am) {
   <div class="a-qs">${view.map(q => `<div class="qi ${q.hidden ? 'hid' : ''}"><div class="qi-h"><span class="id">${esc(q.id)}</span><span class="qi-t">${esc(q.tname)}</span>
       ${q.custom ? '<span class="tag cu">Əlavə</span>' : ''}${q.edited ? '<span class="tag ed">Redaktə</span>' : ''}${q.hidden ? '<span class="tag hd">Gizli</span>' : ''}${q.img.length ? '<span class="tag im">Şəkilli</span>' : ''}</div>
     <div class="qi-q">${esc(q.q)}</div>
-    <ul class="qi-o">${q.o.map((o, k) => `<li class="${k === q.a ? 'right' : ''}"><span class="k">${L[k]}</span>${esc(o)}</li>`).join('')}</ul>
+    <ul class="qi-o">${q.o.map((o, k) => `<li class="${k === q.a ? 'right' : ''}"><span class="k">${L[k]}</span><span class="answer-text">${esc(o)}</span>${k === q.a ? '<span class="answer-mark">Düzgün cavab</span>' : ''}</li>`).join('')}</ul>
     <div class="qi-act"><button class="btn" data-e="${esc(q.id)}" data-t="${esc(q.topicId)}">Redaktə et</button>
       <button class="btn" data-h="${esc(q.id)}" data-t="${esc(q.topicId)}" data-v="${q.hidden ? 0 : 1}">${q.hidden ? 'Göstər' : 'Gizlət'}</button></div></div>`).join('') || '<p class="empty">Sual tapılmadı.</p>'}</div>
   ${pages > 1 ? `<div class="pager"><button class="btn" id="pp" ${F.page === 1 ? 'disabled' : ''}>Əvvəlki</button><span>${F.page} / ${pages}</span><button class="btn" id="pn" ${F.page === pages ? 'disabled' : ''}>Növbəti</button></div>` : ''}`;

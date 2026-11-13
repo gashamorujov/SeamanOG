@@ -8,7 +8,7 @@ const CAT = {
   certdip: { title: 'Sertifikat / Diplom', desc: 'Sertifikat və diplom imtahanı fənnləri' }
 };
 const ICON = {
-  siravi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M12 7v14M7.5 11h9M5 15c0 3.3 3.1 6 7 6s7-2.7 7-6"/></svg>',
+  siravi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14v14H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
   special: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>',
   certdip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5"/><path d="M8.5 13.5L7 21l5-3 5 3-1.5-7.5"/></svg>'
 };
@@ -79,9 +79,12 @@ function setupFrame(inner) {
     <input id="sq" type="search" autocomplete="off" placeholder="Fənn axtar" value="${esc(S.filter)}"></label>
   </div>
   <div class="panel-opts card">
-    <div><div class="lbl">Rejim</div><div class="seg" id="sMode"><button data-v="practice" class="${S.mode === 'practice' ? 'on' : ''}">Məşq</button><button data-v="exam" class="${S.mode === 'exam' ? 'on' : ''}">İmtahan</button></div></div>
-    <div><div class="lbl">Sual sayı</div><div class="seg" id="sCount">${[20, 40, 60, 0].map(n => `<button data-v="${n}" class="${S.count === n ? 'on' : ''}">${n || 'Hamısı'}</button>`).join('')}</div></div>
-    <p class="note">${S.mode === 'practice' ? 'Məşq: cavabı seçən kimi düzgün və yanlış göstərilir.' : 'İmtahan: düzgün cavablar yalnız sonda açıqlanır.'} Müddət: ${DURATION / 60} dəqiqə.</p>
+    <div class="settings-head"><div><span class="eyebrow">İmtahan ayarları</span><h2>Öz tempini seç</h2></div><span class="settings-status">${S.mode === 'practice' ? 'Məşqə hazırsınız' : 'İmtahana hazırsınız'}</span></div>
+    <div class="settings-grid">
+      <div class="choice-block"><div class="lbl">Rejim</div><div class="seg" id="sMode"><button data-v="practice" class="choice ${S.mode === 'practice' ? 'on' : ''}"><span class="choice-title">Məşq</span><small>Dərhal nəticə</small></button><button data-v="exam" class="choice ${S.mode === 'exam' ? 'on' : ''}"><span class="choice-title">İmtahan</span><small>Nəticə sonda</small></button></div></div>
+      <div class="choice-block"><div class="lbl">Sual sayı</div><div class="seg count-seg" id="sCount">${[20, 40, 60, 0].map(n => `<button data-v="${n}" class="choice ${S.count === n ? 'on' : ''}"><span class="choice-title">${n || 'Hamısı'}</span><small>${n ? 'sual' : 'mövcud suallar'}</small></button>`).join('')}</div></div>
+    </div>
+    <p class="note settings-note"><span class="settings-dot"></span>${S.mode === 'practice' ? 'Məşq rejimində cavab verdikdən sonra düzgün cavab dərhal göstərilir.' : 'İmtahan rejimində düzgün cavablar yalnız imtahan bitdikdən sonra açıqlanır.'}<b>${DURATION / 60} dəqiqə</b></p>
   </div>
   <div id="body">${inner}</div>`;
   $('#sMode').onclick = e => { const b = e.target.closest('button'); if (b) { S.mode = b.dataset.v; renderSetup(); } };
