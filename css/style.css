@@ -39,13 +39,13 @@ h2{font-size:1.08rem;margin:26px 0 10px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 a.btn{color:var(--ink);display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 a.btn.pri{color:#fff}
-.hero{margin-bottom:18px}
+.hero{margin-bottom:18px;text-align:center}
 .eyebrow{font-size:.76rem;letter-spacing:.16em;text-transform:uppercase;color:var(--pri);font-weight:700;margin-bottom:6px}
-.searchbox{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px;margin-top:12px;max-width:520px;box-shadow:var(--sh)}
+.searchbox{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 16px;margin:16px auto 0;width:min(100%,620px);box-shadow:var(--sh);text-align:left}
 .searchbox svg{width:20px;height:20px;color:var(--mut);flex:none}
 .searchbox input{flex:1;border:0;outline:0;background:transparent;padding:13px 0;min-width:0}
 .searchbox:focus-within{border-color:var(--pri);box-shadow:0 0 0 3px var(--pri-l)}
-.panel-opts{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;padding:18px 20px}
+.panel-opts{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end;justify-content:center;margin:0 auto 18px;padding:20px 24px;max-width:900px;text-align:left}
 .panel-opts .note{flex-basis:100%;margin:0;padding-top:12px;border-top:1px solid var(--line)}
 .lbl{font-size:.76rem;color:var(--mut);margin-bottom:7px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .seg{display:inline-flex;background:var(--pri-l);border-radius:11px;padding:3px;gap:3px;flex-wrap:wrap}

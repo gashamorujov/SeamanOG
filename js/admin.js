@@ -25,7 +25,7 @@ let unsub = null;
 function open() {
   root.innerHTML = `<div class="adm">
     <aside class="adm-side">
-      <div class="adm-brand"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M12 7v14M7.5 11h9M5 15c0 3.3 3.1 6 7 6s7-2.7 7-6"/></svg><div><b>İdarəetmə paneli</b><span>Dənizçi İmtahan</span></div></div>
+      <div class="adm-brand"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M12 7v14M7.5 11h9M5 15c0 3.3 3.1 6 7 6s7-2.7 7-6"/></svg><div><b>İdarəetmə paneli</b><span>SeamanOG</span></div></div>
       <nav class="adm-nav" id="anav">
         <button data-t="overview">İcmal</button><button data-t="sections">Bölmələr</button><button data-t="questions">Suallar</button><button data-t="backup">Ehtiyat nüsxə</button>
       </nav>

@@ -72,7 +72,7 @@ const qcount = t => Store.questions(t).length;
 function setupFrame(inner) {
   exam.innerHTML = `
   <div class="hero">
-    <div class="eyebrow">Dənizçi imtahan platforması</div>
+    <div class="eyebrow">SeamanOG platforması</div>
     <h1>İmtahan</h1>
     <p class="sub">Bölməni seçin, fənni açın və ${DURATION / 60} dəqiqəlik imtahana başlayın.</p>
     <label class="searchbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
