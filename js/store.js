@@ -6,14 +6,20 @@
   const CATS = (window.EXAM && window.EXAM.categories) || [];
   const firebaseCfg = cfg.firebase;
   const REMOTE = !!(firebaseCfg && firebaseCfg.databaseURL && window.firebase && firebase.database);
+  const SOUND_PACKS = ['crystal', 'soft', 'digital', 'marine', 'arcade', 'aqua', 'harp', 'space'];
   let st = blank();
   let status = REMOTE ? 'connecting' : 'local';
   const subs = new Set();
-  function blank() { return { settings: {}, overrides: {}, hidden: {}, custom: {} }; }
+  function normSound(s) {
+    s = s || {}; const v = Number(s.vol);
+    return { pack: SOUND_PACKS.includes(s.pack) ? s.pack : 'crystal', vol: isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 80, ui: s.ui !== false, answer: s.answer !== false, tick: s.tick !== false, vibe: s.vibe !== false };
+  }
+  function blank() { return { settings: {}, overrides: {}, hidden: {}, custom: {}, sound: normSound() }; }
   const arr = v => Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.keys(v).sort((a, b) => a - b).map(k => v[k]) : []);
   function normalize(raw) {
     raw = raw || {};
     const o = blank();
+    o.sound = normSound(raw.sound);
     for (const [k, v] of Object.entries(raw.settings || {})) if (v && typeof v === 'object') o.settings[k] = { active: v.active !== false };
     for (const [id, v] of Object.entries(raw.overrides || {})) if (v && typeof v.q === 'string') o.overrides[id] = { q: v.q, o: arr(v.o).map(String), a: Number(v.a), ts: v.ts || 0 };
     for (const [id, v] of Object.entries(raw.hidden || {})) if (v) o.hidden[id] = true;
@@ -75,6 +81,8 @@
     get status() { return status; },
     get state() { return st; },
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
+    get sound() { return st.sound; },
+    setSound(patch) { return mutate(['sound'], normSound(Object.assign({}, st.sound, patch))); },
     sectionActive(id) { return !(st.settings[id] && st.settings[id].active === false); },
     setSection(id, active) { return mutate(['settings', id], { active: !!active }); },
     questions: effective, adminList, original,

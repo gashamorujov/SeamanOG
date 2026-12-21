@@ -22,32 +22,54 @@ let tab = 'overview';
 let F = { cat: 'special', topic: '', q: '', status: 'all', page: 1 };
 let unsub = null;
 
+const NAV = [
+  ['overview', 'İcmal', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'],
+  ['stats', 'Statistika', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
+  ['sections', 'Bölmələr', '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>'],
+  ['sound', 'Səslər', '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'],
+  ['questions', 'Suallar', '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>'],
+  ['backup', 'Ehtiyat', '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>']
+];
+const navBtns = () => NAV.map(n => `<button type="button" data-t="${n[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${n[2]}</svg><span>${n[1]}</span></button>`).join('');
+let themeEls = [];
+
 function open() {
   root.innerHTML = `<div class="adm">
     <aside class="adm-side">
-      <div class="adm-brand"><div><b>İdarəetmə paneli</b><span>BY GASHAM</span></div></div>
-      <nav class="adm-nav" id="anav">
-        <button data-t="overview">İcmal</button><button data-t="sections">Bölmələr</button><button data-t="questions">Suallar</button><button data-t="backup">Ehtiyat nüsxə</button>
-      </nav>
-      <button class="btn adm-exit" id="aexit">Paneldən çıx</button>
+      <div class="adm-brand"><b>İdarəetmə paneli</b><span>BY GASHAM</span></div>
+      <nav class="adm-nav" aria-label="Bölmələr">${navBtns()}</nav>
+      <div class="adm-theme"><span>Tema</span><div data-theme-slot></div></div>
+      <button class="btn adm-exit" data-exit>Paneldən çıx</button>
     </aside>
-    <div class="adm-main" id="am"></div></div><div id="adm-mdl"></div>`;
+    <div class="adm-col">
+      <header class="adm-bar">
+        <div class="adm-brand"><b>İdarəetmə paneli</b><span>BY GASHAM</span></div>
+        <div class="adm-bar-r"><div data-theme-slot></div>
+          <button class="adm-x" data-exit aria-label="Paneldən çıx" title="Paneldən çıx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      </header>
+      <div class="adm-main" id="am"></div>
+    </div>
+    <nav class="adm-tabs" aria-label="Bölmələr">${navBtns()}</nav>
+  </div><div id="adm-mdl"></div>`;
   root.hidden = false; document.body.classList.add('lock');
-  $('#aexit').onclick = close;
-  $('#anav').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.t; renderMain(); $('#am').scrollTop = 0; } };
+  if (window.Stats) window.Stats.pause(); /* admin panel açıq olduqda sayma müvəqqəti dayanır */
+  if (window.Theme) root.querySelectorAll('[data-theme-slot]').forEach(slot => { const el = window.Theme.segmented(); slot.appendChild(el); themeEls.push(el); });
+  root.querySelectorAll('[data-exit]').forEach(b => b.onclick = close);
+  root.querySelectorAll('.adm-nav, .adm-tabs').forEach(n => n.onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.t; renderMain(); root.scrollTop = 0; root.scrollTop = 0; } });
   if (unsub) unsub();
-  unsub = Store.subscribe(() => { if (!root.hidden) renderMain(true); });
+  unsub = Store.subscribe(() => { if (!root.hidden && tab !== 'stats' && tab !== 'sound') renderMain(true); });
   renderMain();
 }
-function close() { root.hidden = true; root.innerHTML = ''; document.body.classList.remove('lock'); if (unsub) { unsub(); unsub = null; } }
+function close() { stopStats(); if (window.Stats) window.Stats.resume(); themeEls.forEach(el => el._dispose()); themeEls = []; const mm = $('#adm-mdl'); if (mm) mm.innerHTML = ''; root.hidden = true; root.innerHTML = ''; document.body.classList.remove('lock'); if (unsub) { unsub(); unsub = null; } }
 const $ = (s, r = root) => r.querySelector(s);
 
 function renderMain(keepScroll) {
   const am = $('#am'); if (!am) return;
-  const y = am.scrollTop;
-  document.querySelectorAll('#anav button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
-  ({ overview, sections, questions, backup })[tab](am);
-  if (keepScroll) am.scrollTop = y;
+  const y = root.scrollTop;
+  root.querySelectorAll('.adm-nav button, .adm-tabs button').forEach(b => { const on = b.dataset.t === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  if (tab !== 'stats') stopStats();
+  ({ overview, stats, sections, sound, questions, backup })[tab](am);
+  if (keepScroll) root.scrollTop = y;
 }
 
 /* ---------- İcmal ---------- */
@@ -73,6 +95,188 @@ function overview(am) {
   <div class="a-list">${D.map(x => { const on = Store.sectionActive(x.id); return `<div class="a-row"><div><b>${CATN[x.id]}</b><span>${x.topics.length} fənn</span></div><span class="badge ${on ? 'on' : 'off'}">${on ? 'Aktiv' : 'Deaktiv'}</span></div>`; }).join('')}</div>`;
 }
 
+/* ---------- Statistika ---------- */
+let SD = { day: 'today', all: false };
+let stCleanup = [], stToken = 0;
+function stopStats() { stToken++; stCleanup.forEach(f => { try { f(); } catch (e) {} }); stCleanup = []; }
+const fmtDay = d => d.split('-').reverse().join('.');
+const fmtDur = sec => { sec = Math.max(0, Math.round(sec)); if (sec < 60) return sec + ' san'; const m = Math.floor(sec / 60); return m < 60 ? m + ' dəq' : Math.floor(m / 60) + ' saat ' + (m % 60) + ' dəq'; };
+const fmtAt = ms => { const d = new Date(ms + 4 * 3600 * 1000).toISOString(); return d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) + ' ' + d.slice(11, 16); };
+const nf = n => (n || 0).toLocaleString('az');
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const DEVN = { mobile: 'Telefon', desktop: 'Kompüter', tablet: 'Planşet' };
+const TOP_N = 10;
+
+function stBars(items) {
+  if (!items.length) return '<p class="empty">Hələ məlumat yoxdur.</p>';
+  const mx = Math.max(1, ...items.map(i => i.n));
+  return `<div class="card st-bars">${items.map(i => `<div class="st-b"><span class="st-l">${esc(i.l)}${i.s ? `<small>${esc(i.s)}</small>` : ''}</span><span class="st-t"><i style="width:${Math.max(3, Math.round(i.n / mx * 100))}%"></i></span><b>${nf(i.n)}</b></div>`).join('')}</div>`;
+}
+
+/* Ən çox daxil olunan fənlər: hər fənn üçün məşq / imtahan / tamamlanan / unikal / orta nəticə */
+function stTopics(sm, all) {
+  const total = sm.topics.reduce((n, t) => n + t.n, 0);
+  if (!sm.topics.length) return '<p class="empty">Bu gün hələ heç bir fənn üzrə məşq və ya imtahan başlanmayıb.</p>';
+  const list = all ? sm.topics : sm.topics.slice(0, TOP_N);
+  const mx = Math.max(1, ...list.map(t => t.n));
+  const cell = (v, l) => `<span class="st-m"><b>${v}</b><small>${l}</small></span>`;
+  const rows = list.map((t, i) => `<div class="st-tr">
+      <span class="st-rk">${i + 1}</span>
+      <div class="st-tn"><b>${esc(nice(t.nm))}</b><small>${esc(CATN[t.c] || '')}</small><span class="st-t"><i style="width:${Math.max(3, Math.round(t.n / mx * 100))}%"></i></span></div>
+      <div class="st-tm">${cell(nf(t.n), 'Daxil olma')}${cell(nf(t.p), 'Məşq')}${cell(nf(t.e), 'İmtahan')}${cell(nf(t.fp + t.fe), 'Tamamlanan')}${cell(nf(t.u), 'Unikal')}${cell(t.avg == null ? '—' : t.avg + '%', 'Orta nəticə')}${cell(total ? pct(t.n, total) + '%' : '—', 'Pay')}</div>
+    </div>`).join('');
+  const more = sm.topics.length > TOP_N ? `<button class="btn sm" id="st-all">${all ? 'Yalnız ilk ' + TOP_N + ' fənni göstər' : 'Bütün fənlər (' + sm.topics.length + ')'}</button>` : '';
+  return `<div class="card st-tp">${rows}</div>${more ? `<div class="st-more">${more}</div>` : ''}
+    <p class="note st-note">“Daxil olma” yalnız məşq və ya imtahan həqiqətən başlayanda artır (fənn kartına kliklə yox). “Yenidən başla” və “Səhvləri təkrar et” də ayrıca başlanğıc sayılır. “Unikal” — həmin fənnə girən fərqli cihaz sayıdır.</p>`;
+}
+
+function stDayHTML(sm, all) {
+  const tn = sm.topics.reduce((n, t) => n + t.n, 0), fin = sm.fin.practice + sm.fin.exam;
+  const startsTotal = sm.starts.practice + sm.starts.exam;
+  const matN = sm.mats.reduce((n, m) => n + m.n, 0);
+  const peak = Math.max(...sm.hours), ph = sm.hours.indexOf(peak);
+  const modes = [['practice', 'Məşq rejimi'], ['exam', 'İmtahan rejimi']].map(([k, l]) =>
+    `<div class="a-row"><div class="grow"><b>${l}</b><span>Başlanan: ${nf(sm.starts[k])} · Tamamlanan: ${nf(sm.fin[k])}${sm.starts[k] ? ' (' + Math.min(100, pct(sm.fin[k], sm.starts[k])) + '%)' : ''}${sm.fin[k] ? ' · Orta nəticə: ' + sm.score[k] + '%' : ''}</span></div></div>`).join('');
+  const hours = `<div class="card st-hours">${sm.hours.map((n, h) => `<div class="st-h" title="${h}:00 — ${n}"><i style="height:${n ? Math.max(4, Math.round(n / peak * 100)) : 0}%"></i><span>${h % 3 === 0 ? h : ''}</span></div>`).join('')}</div>`;
+  const cats = Object.keys(CATN).map(k => ({ l: CATN[k], n: sm.cats[k] || 0 })).filter(x => x.n);
+  return `<div class="a-kpis">
+    <div class="a-kpi"><b>${nf(sm.opens)}</b><span>Saytın açılması</span></div>
+    <div class="a-kpi"><b>${nf(sm.unique)}</b><span>Unikal ziyarətçi</span></div>
+    <div class="a-kpi"><b>${sm.opens ? fmtDur(sm.avg) : '—'}</b><span>Orta qalma müddəti</span></div>
+    <div class="a-kpi"><b>${nf(Math.max(tn, startsTotal))}</b><span>Fənnə daxil olma</span></div>
+    <div class="a-kpi"><b>${nf(fin)}</b><span>Tamamlanan test</span></div>
+    <div class="a-kpi"><b>${nf(sm.tabs.materials)}</b><span>Materiallar bölməsinə keçid</span></div></div>
+  <h2>Rejimlər</h2><div class="a-list">${modes}</div>
+  <h2>Ən çox daxil olunan fənlər</h2>${stTopics(sm, all)}
+  ${cats.length ? `<h2>Bölmələr üzrə daxil olma</h2>${stBars(cats)}` : ''}
+  <h2>Saat üzrə açılış</h2>${hours}${peak ? `<p class="note st-note">Ən yüklü saat: ${String(ph).padStart(2, '0')}:00–${String((ph + 1) % 24).padStart(2, '0')}:00 (${peak} açılış)</p>` : ''}
+  <h2>Cihazlar</h2>${stBars(Object.keys(DEVN).map(k => ({ l: DEVN[k], n: sm.dev[k] })).filter(x => x.n))}
+  <h2>Materiallar (Aç / Yüklə)${matN ? ` <span class="pill">${nf(matN)}</span>` : ''}</h2>${stBars(sm.mats.slice(0, 10).map(m => ({ l: nice(m.nm), n: m.n })))}`;
+}
+
+/* Günü sıfırla — təsdiq pəncərəsi (geri qaytarmaq olmur) */
+function confirmReset(day, sm, onDone) {
+  const S = window.Stats, m = $('#adm-mdl'), isToday = day === S.today();
+  const tn = sm ? sm.topics.reduce((n, t) => n + t.n, 0) : 0;
+  m.innerHTML = `<div class="mdl-bg a"><div class="mdl" role="alertdialog" aria-modal="true" aria-labelledby="rs-t">
+    <h3 id="rs-t">${isToday ? 'Bu günün statistikası sıfırlansın?' : fmtDay(day) + ' tarixinin statistikası silinsin?'}</h3>
+    <p><b>${fmtDay(day)}</b> tarixi üçün bütün say göstəriciləri (açılış, ziyarətçi, fənn daxil olmaları, məşq/imtahan, materiallar, saat və cihaz bölgüsü${isToday ? '' : ', arxiv qeydi'}) silinəcək${sm ? ` — hazırda ${nf(sm.opens)} açılış və ${nf(tn)} fənn daxil olması qeydə alınıb` : ''}.${isToday ? ' Sıfırdan sonra yeni fəaliyyət yenidən 0-dan sayılacaq.' : ''}</p>
+    <p class="note" style="margin-top:-8px">Bu əməliyyatı geri qaytarmaq mümkün deyil.</p>
+    <div class="err" id="rs-er" hidden></div>
+    <div class="row end"><button class="btn" id="rs-no">Ləğv et</button><button class="btn dng" id="rs-ok">Sıfırla</button></div></div></div>`;
+  const close = () => { m.innerHTML = ''; };
+  $('#rs-no', m).onclick = close;
+  $('.mdl-bg', m).onclick = e => { if (e.target.classList.contains('mdl-bg')) close(); };
+  $('#rs-ok', m).onclick = async () => {
+    const b = $('#rs-ok', m); b.disabled = true; b.textContent = 'Sıfırlanır…';
+    try { await S.resetDay(day); close(); toast(fmtDay(day) + ' statistikası sıfırlandı.'); onDone(); }
+    catch (e) { b.disabled = false; b.textContent = 'Sıfırla'; const er = $('#rs-er', m); er.textContent = e.message; er.hidden = false; }
+  };
+  $('#rs-no', m).focus();
+}
+
+function stats(am) {
+  stopStats();
+  const S = window.Stats, my = stToken;
+  am.innerHTML = `<h1>Statistika</h1><p class="sub">Saytdan istifadə · keçmiş günlər avtomatik analiz olunub arxivə düşür</p>
+  <div id="st-warn"></div>
+  <div id="st-health"></div>
+  <div class="a-list" id="st-dev"></div>
+  <h2>İndi saytda <span class="pill" id="st-n">0</span></h2><div class="a-list" id="st-live"></div>
+  <div class="a-top st-dh" id="st-dh"></div><div id="st-day"></div>
+  <h2>Arxiv</h2><div class="a-list" id="st-arch"></div>`;
+  const warn = (cls, t, d) => { $('#st-warn').innerHTML = `<div class="card a-sync ${cls}"><div class="dot"></div><div><b>${t}</b><p>${d}</p></div></div>`; };
+  if (!S || !S.remote) { warn('warn', 'Statistika söndürülüb', 'Statistika yalnız Firebase Realtime Database bağlantısı ilə işləyir. js/config.js faylında Firebase ünvanını yoxlayın.'); return; }
+  const permErr = () => warn('bad', 'Statistika bazasına çıxış yoxdur', 'Firebase Realtime Database Rules bölməsində “exam_stats” yolu üçün oxuma və yazma icazəsi verin.');
+  const live = () => stToken === my;
+
+  /* Baza vəziyyəti: yazma xətaları gizlədilmir */
+  const healthBox = $('#st-health');
+  let probe = { s: 'idle', msg: '' };
+  const drawHealth = () => {
+    if (!live()) return;
+    const h = S.health;
+    let cls = 'warn', t = 'Bağlantı yoxlanılır…', d = 'Oxuma və yazma icazəsi sınaqdan keçirilir.';
+    if (h.lastErr) { cls = 'bad'; t = 'Statistikanın yazılmasında xəta var'; d = `Məlumat bazaya yazıla bilmir (${esc(h.lastErr)}). Firebase Realtime Database Rules-da “exam_stats” yolu üçün <b>.read</b> və <b>.write</b> icazəsi verin — əks halda ziyarətçilərin fəaliyyəti sayılmır.`; }
+    else if (probe.s === 'ok') { cls = 'ok'; t = 'Statistika bazası işləyir'; d = 'Oxuma və yazma yoxlanıldı. Ziyarətçilərin məşq və imtahanları avtomatik qeydə alınır.'; }
+    else if (probe.s === 'err') { cls = 'bad'; t = 'Statistika bazasına yazmaq/oxumaq olmur'; d = esc(probe.msg) + ' Firebase Rules-da “exam_stats” yolu üçün <b>.read</b> və <b>.write</b> icazəsi verin.'; }
+    healthBox.innerHTML = `<div class="card a-sync ${cls}"><div class="dot"></div><div style="flex:1"><b>${t}</b><p>${d}</p></div><button class="btn sm" id="st-test">Yenidən yoxla</button></div>`;
+    $('#st-test').onclick = runProbe;
+  };
+  const runProbe = async () => {
+    probe = { s: 'run', msg: '' }; drawHealth();
+    try { await S.selfTest(); probe = { s: 'ok', msg: '' }; } catch (e) { probe = { s: 'err', msg: e.message }; }
+    drawHealth();
+  };
+  stCleanup.push(S.onHealth(drawHealth));
+  drawHealth(); runProbe();
+
+  /* Cihazın statistikadan çıxarılması — açıq seçim */
+  const drawDev = () => {
+    const el = $('#st-dev'); if (!el || !live()) return;
+    const on = S.excluded;
+    el.innerHTML = `<div class="a-row"><div class="grow"><b>Bu cihazı statistikadan çıxar</b><span>${on ? 'Bu cihazdakı ziyarət, məşq və imtahanlar SAYILMIR.' : 'Bu cihazdakı ziyarət, məşq və imtahanlar da sayılır (öz testlərinizi yoxlaya bilərsiniz).'} Admin panel açıq olduqda sayma müvəqqəti dayanır.</span></div>
+      <div class="a-sw"><span class="badge ${on ? 'off' : 'on'}">${on ? 'Çıxarılıb' : 'Sayılır'}</span><button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="Bu cihazı statistikadan çıxar" id="st-ex"><i></i></button></div></div>`;
+    $('#st-ex').onclick = () => { S.setExcluded(!S.excluded); S.pause(); drawDev(); toast(S.excluded ? 'Bu cihaz statistikadan çıxarıldı.' : 'Bu cihaz statistikaya daxil edildi.'); };
+  };
+  drawDev();
+
+  /* Canlı istifadəçilər */
+  let on = { list: [] };
+  const drawLive = () => {
+    const el = $('#st-live'); if (!el || !live()) return;
+    $('#st-n').textContent = on.list.length;
+    el.innerHTML = on.list.length ? on.list.map(o => `<div class="a-row"><span class="st-dot"></span><div class="grow"><b>Ziyarətçi #${esc(o.v)} · ${esc(o.d)}</b><span>${esc(o.page || '—')} · saytda ${fmtDur((S.serverNow() - o.since) / 1000)}</span></div></div>`).join('')
+      : '<p class="empty">Hazırda saytda aktiv istifadəçi yoxdur.</p>';
+  };
+  stCleanup.push(S.watchOnline(list => { on = { list }; drawLive(); }, permErr));
+  const tm = setInterval(drawLive, 15000); stCleanup.push(() => clearInterval(tm));
+  drawLive();
+
+  /* Seçilmiş gün */
+  const goToday = () => { SD.day = 'today'; SD.all = false; stopStats(); stats($('#am')); };
+  const showDay = async () => {
+    const dh = $('#st-dh'), box = $('#st-day'); if (!dh || !live()) return;
+    const isToday = SD.day === 'today', day = isToday ? S.today() : SD.day;
+    let cur = null, rst = null;
+    const head = () => {
+      dh.innerHTML = `<div><h2>${isToday ? 'Bu gün (canlı)' : 'Arxiv'} · ${fmtDay(day)}</h2>${rst ? `<p class="note st-note" style="margin:4px 0 0">Son sıfırlama: ${fmtAt(rst.at)}${rst.n > 1 ? ' · ' + rst.n + ' dəfə' : ''}</p>` : ''}</div>
+        <div class="st-acts">${isToday ? '' : '<button class="btn sm" id="st-back">Bu günə qayıt</button>'}<button class="btn sm dng" id="st-reset">${isToday ? 'Günü sıfırla' : 'Bu günü sil'}</button></div>`;
+      const bk = $('#st-back'); if (bk) bk.onclick = goToday;
+      $('#st-reset').onclick = () => confirmReset(day, cur, goToday);
+    };
+    const draw = () => {
+      box.innerHTML = stDayHTML(cur, SD.all);
+      const a = $('#st-all'); if (a) a.onclick = () => { SD.all = !SD.all; draw(); };
+    };
+    head();
+    if (isToday) {
+      box.innerHTML = '';
+      stCleanup.push(S.watchDay(day, sm => { if (!live() || SD.day !== 'today') return; cur = sm; rst = sm.reset; head(); draw(); }, permErr));
+      return;
+    }
+    box.innerHTML = '<p class="empty">Yüklənir…</p>';
+    try {
+      const sm = await S.getArchive(day); if (!live() || SD.day !== day) return;
+      if (!sm) { box.innerHTML = '<p class="empty">Bu gün üçün arxiv tapılmadı.</p>'; return; }
+      cur = sm; draw();
+    } catch (e) { permErr(); }
+  };
+  showDay();
+
+  /* Arxiv siyahısı: əvvəl keçmiş günləri arxivlə, sonra göstər */
+  (async () => {
+    try { await S.finalizePending(); } catch (e) { /* icazə xətası aşağıda göstərilir */ }
+    try {
+      const list = await S.listArchive(); if (!live()) return;
+      const el = $('#st-arch');
+      el.innerHTML = list.length ? list.map(a => `<div class="a-row"><div class="grow"><b>${fmtDay(a.day)}</b><span>${nf(a.opens)} açılış · ${nf(a.unique)} unikal ziyarətçi</span></div><button class="btn sm" data-d="${a.day}">Bax</button></div>`).join('')
+        : '<p class="empty">Arxiv hələ boşdur. Hər günün analizi növbəti gün avtomatik arxivə yazılır.</p>';
+      el.querySelectorAll('button[data-d]').forEach(b => b.onclick = () => { SD.day = b.dataset.d; SD.all = false; stopStats(); stats($('#am')); root.scrollTop = 0; });
+    } catch (e) { permErr(); }
+  })();
+}
+
 /* ---------- Bölmələr ---------- */
 function sections(am) {
   am.innerHTML = `<h1>Bölmələr</h1><p class="sub">Deaktiv edilən bölməyə istifadəçi daxil ola bilmir və yenilənmə mesajı görür.</p>
@@ -86,6 +290,76 @@ function sections(am) {
     const id = b.dataset.c, to = !Store.sectionActive(id);
     try { await Store.setSection(id, to); toast(`${CATN[id]} ${to ? 'aktiv edildi' : 'deaktiv edildi'}.`); } catch (e) { toast(e.message); }
   });
+}
+
+/* ---------- Səslər ---------- */
+const PACK_ART = {
+  crystal: ['#7dd3fc', '#38bdf8', '<path d="M12 3l6 6-6 12L6 9z"/><path d="M6 9h12M9 3l-3 6 6 12M15 3l3 6-6 12"/>'],
+  soft: ['#fcd9a8', '#f5b942', '<circle cx="12" cy="12" r="3.2"/><path d="M5.5 8.5a8 8 0 0 0 0 7M18.5 8.5a8 8 0 0 1 0 7M2.8 6.5a12 12 0 0 0 0 11M21.2 6.5a12 12 0 0 1 0 11"/>'],
+  digital: ['#86efac', '#2dd4bf', '<path d="M3 12h3l2-6 4 12 3-9 2 3h4"/>'],
+  marine: ['#93c5fd', '#3b82f6', '<path d="M12 3v3M8 8h8l-1 7a3 3 0 0 1-6 0zM5 20c2 0 2-1.5 3.5-1.5S11 20 12.5 20s2.5-1.5 4-1.5S18 20 20 20"/>'],
+  arcade: ['#f0abfc', '#a855f7', '<rect x="3" y="8" width="18" height="9" rx="3"/><path d="M8 10.5v4M6 12.5h4M15.5 11.5h.01M17.5 13.5h.01"/>'],
+  aqua: ['#67e8f9', '#0ea5e9', '<path d="M12 3.5c3 3.8 5.5 6.6 5.5 9.8a5.5 5.5 0 0 1-11 0c0-3.2 2.5-6 5.5-9.8z"/><path d="M9.5 14a2.8 2.8 0 0 0 2.5 2"/>'],
+  harp: ['#fde68a', '#f59e0b', '<path d="M7 3c5 0 10 2 10 7 0 4-3 7-7 11V3zM7 3v18M10 7.5l7 1.5M10 12l6.2.6M10 16.5l4-1"/>'],
+  space: ['#a5b4fc', '#6366f1', '<circle cx="12" cy="12" r="3.2"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(-25 12 12)"/><path d="M19 4.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z"/>']
+};
+let sndDemo = null;
+function sound(am) {
+  const cur = Store.sound, S = window.SFX;
+  if (!S) { am.innerHTML = '<h1>Səslər</h1><p class="empty">Səs modulu yüklənməyib.</p>'; return; }
+  const svg = (id) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PACK_ART[id][2]}</svg>`;
+  const rows = [
+    ['ui', 'Toxunuş və naviqasiya səsləri', 'Düymə, kart və seçimlərə basanda, bölmə açılanda'],
+    ['answer', 'Cavab və nəticə səsləri', 'Düzgün cavab, səhv cavab, test bitdi, xəta'],
+    ['tick', 'Taymer tik-taki', 'İmtahanın son 10 saniyəsində'],
+    ['vibe', 'Vibrasiya (telefon)', 'Cavab verəndə yüngül titrəmə']
+  ];
+  am.innerHTML = `<h1>Səslər</h1><p class="sub">Bütün istifadəçilər üçün səs paketi və səviyyəsi. Dəyişikliklər dərhal, səhifə yenilənmədən tətbiq olunur.</p>
+  <h2>Səs paketi</h2>
+  <div class="snd-packs" role="radiogroup" aria-label="Səs paketi">${S.packs.map(p => `
+    <div class="card snd-pack ${cur.pack === p.id ? 'on' : ''}" role="radio" aria-checked="${cur.pack === p.id}" tabindex="0" data-p="${p.id}">
+      <span class="snd-ic" style="background:linear-gradient(145deg,${PACK_ART[p.id][0]},${PACK_ART[p.id][1]})">${svg(p.id)}</span>
+      <div class="snd-tx"><b>${p.name}</b><small>${p.desc}</small></div>
+      <div class="snd-act"><button class="btn sm" data-demo="${p.id}" aria-label="${p.name} paketini dinlə">Dinlə</button><span class="snd-ck">${cur.pack === p.id ? 'Seçilib' : ''}</span></div>
+    </div>`).join('')}</div>
+  <h2>Səsləri sına</h2>
+  <div class="snd-test">${S.events.map(e => `<button class="btn sm" data-e="${e.id}">${e.name}</button>`).join('')}</div>
+  <p class="note st-note">Sınaq seçilmiş paketlə çalır (istifadəçi öz cihazında səsi söndürsə belə).</p>
+  <h2>Nəticə səsi</h2>
+  <p class="sub snd-sub">Test bitəndə faiz halqası dolarkən səs onunla birlikdə yüksəlir, dolduqda nəticəyə uyğun final səsi çalınır.</p>
+  <div class="snd-test">${[['95', 'Əla · 95%'], ['80', 'Yaxşı · 80%'], ['60', 'Orta · 60%'], ['30', 'Aşağı · 30%']].map(([v, t]) => `<button class="btn sm" data-r="${v}">${t}</button>`).join('')}</div>
+  <h2>Ümumi səs səviyyəsi</h2>
+  <div class="card snd-vol"><svg class="snd-vi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg><input type="range" id="sv" min="0" max="100" step="1" value="${cur.vol}" aria-label="Səs səviyyəsi"><b id="svv">${cur.vol}%</b></div>
+  <h2>Səs növləri</h2>
+  <div class="a-list">${rows.map(([k, t, d]) => `<div class="a-row"><div class="grow"><b>${t}</b><span>${d}</span></div>
+    <div class="a-sw"><span class="badge ${cur[k] ? 'on' : 'off'}">${cur[k] ? 'Aktiv' : 'Söndürülüb'}</span><button class="sw ${cur[k] ? 'on' : ''}" role="switch" aria-checked="${cur[k]}" aria-label="${t}" data-k="${k}"><i></i></button></div></div>`).join('')}</div>
+  <div class="snd-foot"><button class="btn" id="sreset">Standart ayarlara qaytar</button></div>
+  <p class="note st-note">Hər istifadəçi saytın yuxarısındakı dinamik düyməsi ilə səsi öz cihazında söndürə bilər. Ekrana boş toxunuş və sürüşdürmə heç vaxt səs vermir — səs yalnız düymə və itemlərə basanda çıxır.</p>`;
+
+  const save = async (patch, msg) => { try { await Store.setSound(patch); S.configure(Store.sound); if (msg) toast(msg); } catch (e) { toast(e.message); } renderMain(true); };
+  const pick = id => { if (Store.sound.pack === id) return; S.configure(Object.assign({}, Store.sound, { pack: id })); S.preview(id, 'select'); save({ pack: id }, 'Səs paketi: ' + S.packs.find(p => p.id === id).name); };
+  am.querySelectorAll('.snd-pack').forEach(c => {
+    c.onclick = e => { if (e.target.closest('[data-demo]')) return; pick(c.dataset.p); };
+    c.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === c) { e.preventDefault(); pick(c.dataset.p); } };
+  });
+  am.querySelectorAll('[data-demo]').forEach(b => b.onclick = e => {
+    e.stopPropagation(); clearTimeout(sndDemo); const id = b.dataset.demo;
+    ['tap', 'select', 'correct', 'wrong'].forEach((n, i) => setTimeout(() => S.preview(id, n), i * 700));
+  });
+  am.querySelectorAll('.snd-test [data-e]').forEach(b => b.onclick = () => S.preview(Store.sound.pack, b.dataset.e));
+  am.querySelectorAll('.snd-test [data-r]').forEach(b => b.onclick = () => S.previewResult(Store.sound.pack, +b.dataset.r));
+  const sv = $('#sv', am), svv = $('#svv', am); let last = 0;
+  sv.oninput = () => {
+    svv.textContent = sv.value + '%'; S.configure(Object.assign({}, Store.sound, { vol: +sv.value }));
+    const n = performance.now(); if (n - last > 160) { last = n; S.preview(Store.sound.pack, 'select'); }
+  };
+  sv.onchange = () => save({ vol: +sv.value }, 'Səs səviyyəsi: ' + sv.value + '%');
+  am.querySelectorAll('.sw[data-k]').forEach(b => b.onclick = () => {
+    const k = b.dataset.k, to = !Store.sound[k];
+    if (to) { if (k === 'vibe') { try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} } else S.preview(Store.sound.pack, k === 'ui' ? 'select' : k === 'answer' ? 'correct' : 'tick'); }
+    save({ [k]: to });
+  });
+  $('#sreset', am).onclick = () => { save(S.defaults, 'Standart səs ayarları bərpa olundu.'); S.preview(S.defaults.pack, 'correct'); };
 }
 
 /* ---------- Suallar ---------- */
@@ -122,7 +396,7 @@ function questions(am) {
   $('#fs').onchange = e => { F.status = e.target.value; F.page = 1; renderMain(); };
   const fq = $('#fq'); fq.oninput = () => { F.q = fq.value; F.page = 1; const p = fq.selectionStart; renderMain(); const n = $('#fq'); n.focus(); n.setSelectionRange(p, p); };
   $('#anew').onclick = () => { if (!F.topic) { toast('Əvvəlcə fənn seçin.'); return; } editor(null, F.topic); };
-  const pp = $('#pp'), pn = $('#pn'); if (pp) pp.onclick = () => { F.page--; renderMain(); $('#am').scrollTop = 0; }; if (pn) pn.onclick = () => { F.page++; renderMain(); $('#am').scrollTop = 0; };
+  const pp = $('#pp'), pn = $('#pn'); if (pp) pp.onclick = () => { F.page--; renderMain(); root.scrollTop = 0; }; if (pn) pn.onclick = () => { F.page++; renderMain(); root.scrollTop = 0; };
   am.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { const t = topicsOf(catOf(b.dataset.t)).find(x => x.id === b.dataset.t); editor(Store.adminList(t).find(x => x.id === b.dataset.e), b.dataset.t); });
   am.querySelectorAll('[data-h]').forEach(b => b.onclick = async () => {
     const id = b.dataset.h, v = b.dataset.v === '1', tid = b.dataset.t;
@@ -137,7 +411,7 @@ function questions(am) {
 /* ---------- Redaktə pəncərəsi ---------- */
 function editor(q, tid) {
   const cat = catOf(tid), strict = cat !== 'certdip';
-  const MIN = strict ? 4 : 2, MAX = 4;
+  const MIN = strict ? 4 : 2, MAX = 5;
   const isNew = !q;
   const topic = topicsOf(cat).find(t => t.id === tid);
   let opts = q ? q.o.slice() : ['', '', '', ''];
@@ -149,7 +423,7 @@ function editor(q, tid) {
       <h3>${isNew ? 'Yeni sual' : 'Sualı redaktə et'}</h3><div class="note">${esc(nice(topic.name))}${!isNew ? ' · ' + esc(q.id) : ''}</div>
       <label class="f">Sual mətni<textarea id="eq" rows="3">${esc(q ? q.q : '')}</textarea></label>
       ${q && q.img.length ? `<div class="qimgs">${q.img.map(s => `<img src="${enc(s)}" alt="">`).join('')}</div><p class="note">Sualın şəkli dəyişdirilmir.</p>` : ''}
-      <div class="f">Cavab variantları <span class="note">Düzgün cavabı işarələyin · ${strict ? 'variantların sayı 4 olmalıdır' : 'variantların sayı ən çox 4 ola bilər'}</span></div>
+      <div class="f">Cavab variantları <span class="note">Düzgün cavabı işarələyin · ${strict ? 'variantların sayı 4 və ya 5 olmalıdır' : 'variantların sayı ən çox 5 ola bilər'}</span></div>
       <div class="orows">${opts.map((o, i) => `<div class="orow"><label class="rad"><input type="radio" name="ca" value="${i}" ${i === a ? 'checked' : ''}><span class="k">${L[i]}</span></label>
         <input type="text" class="oi" data-i="${i}" value="${esc(o)}" placeholder="Variant ${L[i]}">${opts.length > MIN ? `<button class="btn sm" data-rm="${i}">Sil</button>` : ''}</div>`).join('')}</div>
       ${opts.length < MAX ? '<button class="btn sm" id="addo">Variant əlavə et</button>' : ''}
@@ -175,8 +449,8 @@ function editor(q, tid) {
     const o = opts.map(x => x.replace(/\s+/g, ' ').trim());
     if (!text) return err('Sual mətni boş ola bilməz.');
     if (o.some(x => !x)) return err('Bütün variantlar doldurulmalıdır.');
-    if (strict && o.length !== 4) return err('Variantların sayı dəqiq 4 olmalıdır.');
-    if (o.length > 4) return err('Variantların sayı 4-dən çox ola bilməz. Artıq variantı silin.');
+    if (strict && o.length < 4) return err('Variantların sayı ən azı 4 olmalıdır.');
+    if (o.length > 5) return err('Variantların sayı 5-dən çox ola bilməz. Artıq variantı silin.');
     if (new Set(o.map(x => norm(x).replace(/\s+/g, ''))).size !== o.length) return err('Variantlar bir-birini təkrarlamamalıdır.');
     if (!(a >= 0 && a < o.length)) return err('Düzgün cavabı seçin.');
     const orig = q && !q.custom && !isNew ? Store.original(q.id) : null;

@@ -1,22 +1,87 @@
 # SeamanOG
 
-İki bölmə: **İmtahan** və **Materiallar**. Statik saytdır: `index.html` faylını birbaşa açmaq və ya istənilən statik hostinqdə yerləşdirmək olar.
+Dənizçi imtahanlarına hazırlıq platforması — **İmtahan** və **Materiallar** bölmələri. Statik saytdır: `index.html` faylını birbaşa açmaq və ya istənilən statik hostinqdə (GitHub Pages, Netlify, Vercel və s.) yerləşdirmək olar.
+
+## Rejimlər
+
+### Məşq rejimi
+- Fəni seçdikdə **bütün suallar** verilir.
+- Cavab dərhal yoxlanılır (düzgün variant yaşıl, səhv seçim qırmızı).
+- Vaxt limiti yoxdur; keçən vaxt göstərilir.
+- Sual sayı seçimi yoxdur; hər sualda imtahan rejimi ilə eyni **5 variant**.
+
+### İmtahan rejimi
+- Fəndən **random 20 sual** seçilir.
+- Vaxt **20 dəqiqə**; vaxt bitəndə imtahan avtomatik tamamlanır (son 5 dəqiqə xəbərdarlıq, son 10 saniyə tıq-tıq səsi).
+- Cavabı istənilən vaxt dəyişmək olar; nəticə sonda açıqlanır.
+- Klaviatura: `1–5` variant seçimi, `←/→` suallar arası keçid.
+
+### 5 variant qaydası (hər iki rejimdə)
+- **Bütün bölmələr (Sıravi/Xüsusi hazırlıq/Sertifikat-Diplom, 5818 sual)**: variantlar **data səviyyəsində** tam 5-dir (`data/exam.js`) — hər sualda 1 düzgün + 4 yanlış. Yanlışlar düzgün cavaba **yaxın, çaşdırıcı və suala tam uyğundur**:
+- **Tip və format uyğunluğu**: yanlış variant düzgün cavabla eyni tipdədir (rəqəm+vahid, aralıq, temperatura, siyahı, kombinasiya, bəli/xeyr, söz, cümlə) — məs. "-300C +200C" üçün "-400C +200C"; "6-nömrəli hədəf" üçün "3-nömrəli hədəf";
+- **Skelet-mühərrik**: rəqəmləri yerində saxlayıb dəyişir (vahidlər/mətn toxunulmur); cümlə/söz daxili nömrələr də mutasiya olunur;
+- **Məntiqi mənbələr**: eyni sual şablonu, eyni fənn və tematik yaxınlıq (identifikasiya suallarında həmin obyektin digər xüsusiyyətləri; negativ suallarda aid olan variantlar; "hansılar aiddir" suallarında yalnız aid olmayanlar);
+- **Bəli/xeyr sualları**: əks qütb variantları + fərqli bədənli eyni-qütb variantlar;
+- **Qoruyucu qapılar**: dil uyğunluğu (AZ/EN qarışmır), norm-dublikat/FORBID/sluq yoxlanışı, orfoqrafik təkrar süzgəci.
+- **Xarici (custom/Firebase) suallar üçün runtime +1 generatoru**: data 4 variantdırsa, 5-ci variant eyni qaydalarla generasiya olunur — tip/dil/vahid uyğunluğu, posMember suallarında yalnız mutasiya, yesno qütb çevrilişi, çoxsaylı nömrəli cavablarda bütün nömrələrin yerində mutasiyası; məntiqi uyğunluq: rəqəmsal seriyalar (sıraya uyğun ədəd), tək-söz mutasiyası, üsluba uyğun hovuz. Redaktə pəncərəsində MAX=5.
+
+## Nəticə səhifəsi
+Faiz dairəsi, düzgün/səhv/cavabsız statistikası, sərf olunan vaxt, orta sual vaxtı, səhvləri təkrar etmə düyməsi və sual-sual təfərrüatlı baxış.
+
+## Peşəkar toxunuş səsi və animasiyalar
+- **Səs** (Web Audio API, heç bir audio fayl lazım deyil): toxunuş (`tap`), seçim, düzgün/səhv cavab, naviqasia, səhifə açılışı, geri sayım, bitiş, xəta. Başlıqdakı düymə ilə söndürmə/yandırma (seçim yadda saxlanılır), mobil cihazlarda toxunuş vibrasiyası.
+- **Kursor/animasiya sistemi** (`js/fx.js`): sadə və donmadan — xüsusi kursor yoxdur; toxunuş dalğası (ripple), düzgün cavabda hissəcik partlaması, nəticədə konfetti, bölmə kartlarında 3D tilt, düymələrdə maqnit effekti, sürüşdürmə ilə kartların açılışı.
+- İmtahanın giriş (kompas, geri sayım) və bitiş (hesablama) animasiyaları; `prefers-reduced-motion` aktivdirsə bütün animasiyalar avtomatik söndürülür.
 
 ## Admin panel
 İmtahan və ya Materiallar bölməsindəki axtarış xanasına `1006` yazın. Paneldə:
-- Sıravi heyət hazırlığı, Xüsusi hazırlıq və Sertifikat / Diplom bölmələrini aktiv və ya deaktiv etmək (deaktiv bölmədə istifadəçi "Hal hazırda bu bölümə yenilənir. Tezliklə işlək vəziyyətdə olacaq." mesajını görür),
+- bölmələri (Sıravi heyət / Xüsusi hazırlıq / Sertifikat-Diplom) aktiv və ya deaktiv etmək,
 - sualları, variantları və düzgün cavabı dəyişmək, sualı gizlətmək, yeni sual əlavə etmək, orijinala qaytarmaq,
-- dəyişikliklərin ehtiyat nüsxəsini yükləmək və bərpa etmək.
+- dəyişikliklərin ehtiyat nüsxəsini (JSON) yükləmək və bərpa etmək.
 
-## Bütün istifadəçilər üçün canlı yenilənmə (Firebase)
-Admin dəyişiklikləri `js/config.js`-dəki SeamanOG Firebase layihəsinin `exam_admin` yolunda saxlanılır. Firebase Web SDK `onValue` listener-i ilə sual, variant, gizlətmə, bölmə statusu və backup dəyişikliklərini bütün açıq səhifələrə dərhal ötürür.
+## Səslər
+Admin paneldə **Səslər** bölməsi: **8 səs paketi** (Crystal, Soft, Digital, Marine, Arcade, Aqua, Arfa, Kosmos), hər səsi sınamaq, ümumi səviyyə, səs növlərinin (toxunuş / cavab / tik-tak / vibrasiya) açılıb-bağlanması. Admin paketi seçən kimi o **avtomatik olaraq bütün istifadəçilərə** tətbiq olunur (Firebase `exam_admin/sound`, səhifə yenilənmədən). Səs yalnız düymə və itemlərə basıb buraxanda çıxır; ekrana boş toxunuş və sürüşdürmə səs vermir. Səslər brauzerdə sintez olunur (fayl yoxdur).
 
-Firebase Realtime Database Rules bölməsində `exam_admin` yolu üçün layihənin təhlükəsizlik modelinə uyğun oxuma və yazma icazəsi verilməlidir. Brauzer tərəfdəki `1006` admin kodu sadə giriş mexanizmidir; ciddi qorunma üçün Firebase Authentication və istifadəçi əsaslı Rules tətbiq edin.
+**Nəticə səsi:** test bitəndə faiz halqası dolarkən səs eyni sürətlə yüksəlir (rəqəm saymaqla sinxron), halqa dolanda nəticəyə uyğun final səsi çalınır (90%+ fanfar, 75%+ qələbə, 50%+ təsdiq, aşağı — yumşaq xəbərdarlıq). Admində “Nəticə səsi” düymələri ilə sınaq mümkündür.
 
-## İmtahan
-Müddət 40 dəqiqədir. Rejimlər: Məşq (cavab dərhal göstərilir) və İmtahan (nəticə sonda). Başlanğıcda və bitişdə animasiya, sonda ətraflı nəticə göstərilir.
+## Admin panel dizaynı
+PC-də sabit sol menyu (ikonlu naviqasiya, tema, çıxış); planşet/telefonda yuxarı zolaq (tema + bağla) və aşağıda 6 bölməlik naviqasiya. Düymə, sahə və pəncərə ölçüləri vahiddir; kiçik ekranda pəncərələr alt-vərəq kimi açılır; 320 px-dən 1280 px-ə qədər üfüqi sürüşmə yoxdur.
 
-## Fayllar
-- `data/exam.js` – suallar (sual, variantlar, düzgün cavab, şəkil)
-- `js/` – `config.js`, `store.js` (verilənlər qatı), `app.js` (istifadəçi hissəsi), `admin.js` (admin panel)
-- `pdfs/` – mənbə PDF-lər, `images/` – suallara aid şəkillər
+## Bildirişlər
+Bağlı (“Yenilənir”) bölməyə basanda və bütün qısa bildirişlər (toast) ekranın **ortasında** görünür.
+
+## Qeyd (glitch)
+Saytın altındakı **GASHAM ORUJOV** yaşıl terminal üslubunda sadə glitch effektidir (qısa dilim sürüşməsi + yanıb-sönən kursor; `prefers-reduced-motion` olduqda dayanır).
+
+## Tema
+Sağ yuxarıdakı düymə ilə **Day / Night / Blue** seçilir (admin paneldə də var). Seçim brauzerdə yadda qalır, səhifə açılanda “yanıb-sönmə” olmur. Rənglər `css/style.css`-in əvvəlindəki tema dəyişənlərindədir; yeni tema əlavə etmək üçün `js/theme.js` və həmin dəyişən blokunu çoxaltmaq kifayətdir.
+
+## Statistika (admin paneldə “Statistika” bölməsi)
+- **İndi saytda**: hazırda aktiv ziyarətçilərin sayı və siyahısı (təsadüfi kod, cihaz/brauzer, hazırda baxdığı bölmə/fənn, saytda qalma müddəti). Şəxsi məlumat (ad, IP) yığılmır.
+- **Bu gün (canlı)**: saytın açılma sayı, unikal ziyarətçi, orta qalma müddəti, daxil olunan fənlər, məşq/imtahan başlama və tamamlanma, orta nəticə, saat üzrə açılış, cihazlar, materiallar (Aç/Yüklə).
+- **Arxiv**: keçmiş günlərin analizi növbəti gün ilk ziyarətçi və ya admin panel açılanda avtomatik hesablanıb arxivə yazılır; istənilən vaxt “Bax” ilə açılır.
+- **Ən çox daxil olunan fənlər**: hər fənn üçün daxil olma, məşq, imtahan, tamamlanan, unikal ziyarətçi, orta nəticə və pay. Say yalnız məşq/imtahan həqiqətən başlayanda artır (“Yenidən başla” və “Səhvləri təkrar et” də ayrıca başlanğıcdır).
+- **Günü sıfırla**: seçilmiş günün (bu gün və ya arxiv) bütün statistikası təsdiqdən sonra silinir; son sıfırlama vaxtı göstərilir. Geri qaytarmaq olmur.
+- **Baza vəziyyəti**: panel açılanda yazma/oxuma yoxlanılır; Firebase Rules problemi olarsa qırmızı xəbərdarlıq çıxır.
+- Admin panel açıq olduqda sayma müvəqqəti dayanır. Cihazı statistikadan həmişəlik çıxarmaq istəyirsinizsə, Statistika səhifəsindəki “Bu cihazı statistikadan çıxar” seçimindən istifadə edin (standart: sayılır).
+- Məlumatlar `js/config.js`-dəki `statsPath` (`exam_stats`) yolunda saxlanılır. Firebase Realtime Database Rules-da bu yol üçün də oxuma/yazma icazəsi verilməlidir:
+  `"exam_stats": { ".read": true, ".write": true }`
+
+## Canlı yenilənmə (Firebase)
+Admin dəyişiklikləri `js/config.js`-dəki Firebase layihəsinin `exam_admin` yolunda saxlanılır və `onValue` listener-i ilə bütün açıq səhifələrə dərhal ötürülür. Firebase əlçatan deyilsə sayt localStorage ilə işləməyə davam edir.
+
+Firebase Realtime Database Rules bölməsində `exam_admin` yolu üçün oxuma/yazma icazəsi verilməlidir. Brauzer tərəfdəki `1006` admin kodu sadə giriş mexanizmidir; ciddi qorunma üçün Firebase Authentication və istifadəçi əsaslı Rules tətbiq edin.
+
+## Fayl strukturu
+- `index.html` – giriş səhifəsi
+- `data/exam.js` – suallar (sual, variantlar, düzgün cavab, şəkil) · 3 bölmə / 74 fənn / 5800+ sual
+- `js/config.js` – Firebase konfiqurasiyası
+- `js/store.js` – verilənlər qatı (Firebase + localStorage fallback)
+- `js/sound.js` – toxunuş səsləri (Web Audio)
+- `js/fx.js` – kursor/toxunuş animasiyaları
+- `js/theme.js` – tema sistemi (Day/Night/Blue)
+- `js/stats.js` – ziyarət statistikası (canlı iştirak, gündəlik sayğaclar, arxiv)
+- `js/app.js` – istifadəçi hissəsi (rejimlər, imtahan məntiqi, nəticə)
+- `js/admin.js` – admin panel
+- `css/style.css` – dizayn sistemi
+- `pdfs/` – mənbə PDF-lər · `images/` – suallara aid şəkillər

@@ -10,5 +10,6 @@ window.APP_CONFIG = {
     messagingSenderId: '483342420765',
     appId: '1:483342420765:web:6de6ac62c7394e278c6ff4'
   },
-  path: 'exam_admin'
+  path: 'exam_admin',
+  statsPath: 'exam_stats'
 };
