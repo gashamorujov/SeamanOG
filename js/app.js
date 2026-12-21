@@ -48,10 +48,33 @@ function modal(title, body, btn) {
   $('#mx').onclick = close; $('.mdl-bg', m).onclick = e => { if (e.target.classList.contains('mdl-bg')) close(); };
 }
 
+/* Bölmə qapısı: server cavabı gələnə qədər və ya bölmə deaktivdirsə HEÇ BİR giriş yoxdur */
+function gate(id) {
+  if (Store.loading) { SFX.play('error'); toast('Bölmələrin vəziyyəti yoxlanılır, bir saniyə gözləyin…'); return false; }
+  if (!Store.sectionActive(id)) { SFX.play('error'); modal(CAT[id].title, MSG); return false; }
+  return true;
+}
+
+/* ---------- brauzer tarixçəsi (geri/irəli düymələri saytdan çıxarmır, əvvəlki hissəyə qaytarır) ---------- */
+const H = {
+  i: 0, ok: false,
+  tab() { const a = document.querySelector('.tab.active'); return a ? a.dataset.tab : 'exam'; },
+  snap() { return { app: 1, i: H.i, v: V === 'result' ? 'result' : V, cat: S.cat, tab: H.tab() }; },
+  push() { try { H.i++; history.pushState(H.snap(), ''); } catch (e) {} },
+  replace() { try { history.replaceState(H.snap(), ''); } catch (e) {} },
+  /* tətbiqin öz “geri” düymələri: tarixçədə əvvəlki qeyd varsa ora qayıt, yoxdursa birbaşa göstər */
+  back(fallback) { if (history.state && history.state.app && history.state.i > 0) { H.ok = true; history.back(); } else fallback(); }
+};
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
 /* ---------- tabs ---------- */
+function setTab(name) {
+  document.querySelectorAll('.tab').forEach(x => { const on = x.dataset.tab === name; x.classList.toggle('active', on); x.setAttribute('aria-selected', on); });
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === name));
+}
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
-  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === b.dataset.tab));
+  if (b.classList.contains('active')) return;
+  setTab(b.dataset.tab); H.push();
   SFX.play('nav');
   Stats.tab(b.dataset.tab);
   window.scrollTo(0, 0);
@@ -115,34 +138,35 @@ function bodyHTML() {
     D.forEach(c => {
       const ts = c.topics.filter(t => norm(nice(t.name)).includes(f));
       if (!ts.length) return;
-      h += `<h2>${esc(CAT[c.id].title)}${Store.sectionActive(c.id) ? '' : ' <span class="badge off">Yenilənir</span>'}</h2><div class="grid">${ts.map(t => topicCard(c, t)).join('')}</div>`;
+      h += `<h2>${esc(CAT[c.id].title)}${Store.loading || Store.sectionActive(c.id) ? '' : ' <span class="badge off">Yenilənir</span>'}</h2><div class="grid">${ts.map(t => topicCard(c, t)).join('')}</div>`;
     });
     return h || '<p class="empty">Axtarışa uyğun fənn tapılmadı.</p>';
   }
   if (V === 'topics' && S.cat) {
     const c = D.find(x => x.id === S.cat);
     let h = `<div class="crumb"><button class="btn" id="back">Bölmələr</button><span class="crumb-t">${esc(CAT[c.id].title)}</span></div>`;
+    if (Store.loading) return h + `<div class="notice"><b>${esc(CAT[c.id].title)}</b><p>Bölmənin vəziyyəti yoxlanılır…</p></div>`;
     if (!Store.sectionActive(c.id)) return h + `<div class="notice"><b>${esc(CAT[c.id].title)}</b><p>${esc(MSG)}</p></div>`;
     h += `<div class="grid">${c.topics.map(t => topicCard(c, t)).join('')}</div>`;
     return h;
   }
   return `<div class="cat-grid">${D.map(c => {
-    const on = Store.sectionActive(c.id), tn = c.topics.reduce((n, t) => n + qcount(t), 0);
-    return `<button class="cat reveal ${on ? '' : 'off'}" data-c="${c.id}"><span class="cat-ic">${ICON[c.id]}</span><span class="cat-t">${esc(CAT[c.id].title)}</span><span class="cat-d">${esc(CAT[c.id].desc)}</span>
-      <span class="cat-m"><span>${c.topics.length} fənn</span><span>${tn.toLocaleString('az')} sual</span></span><span class="badge ${on ? 'on' : 'off'}">${on ? 'Aktiv' : 'Yenilənir'}</span></button>`;
+    const wt = Store.loading, on = wt || Store.sectionActive(c.id), tn = c.topics.reduce((n, t) => n + qcount(t), 0);
+    return `<button class="cat reveal ${on ? '' : 'off'}${wt ? ' wait' : ''}" data-c="${c.id}"><span class="cat-ic">${ICON[c.id]}</span><span class="cat-t">${esc(CAT[c.id].title)}</span><span class="cat-d">${esc(CAT[c.id].desc)}</span>
+      <span class="cat-m"><span>${c.topics.length} fənn</span><span>${tn.toLocaleString('az')} sual</span></span><span class="badge ${wt ? 'wait' : on ? 'on' : 'off'}">${wt ? 'Yoxlanılır' : on ? 'Aktiv' : 'Yenilənir'}</span></button>`;
   }).join('')}</div>`;
 }
 
 function bindBody() {
-  const back = $('#back'); if (back) back.onclick = () => { V = 'cats'; S.cat = null; SFX.play('nav'); refreshBody(); };
+  const back = $('#back'); if (back) back.onclick = () => { SFX.play('nav'); H.back(() => { V = 'cats'; S.cat = null; refreshBody(); }); };
   exam.querySelectorAll('.cat').forEach(b => b.onclick = () => {
     const id = b.dataset.c;
-    if (!Store.sectionActive(id)) { SFX.play('error'); modal(CAT[id].title, MSG); return; }
-    V = 'topics'; S.cat = id; SFX.play('open'); Stats.page('Bölmə: ' + CAT[id].title); refreshBody(); window.scrollTo(0, 0);
+    if (!gate(id)) return;
+    V = 'topics'; S.cat = id; H.push(); SFX.play('open'); Stats.page('Bölmə: ' + CAT[id].title); refreshBody(); window.scrollTo(0, 0);
   });
   exam.querySelectorAll('.topic').forEach(b => b.onclick = () => {
     const c = D.find(x => x.id === b.dataset.c);
-    if (!Store.sectionActive(c.id)) { SFX.play('error'); modal(CAT[c.id].title, MSG); return; }
+    if (!gate(c.id)) return;
     const t = c.topics.find(x => x.id === b.dataset.t);
     begin(c.id, nice(t.name), Store.questions(t), { mode: S.mode, tid: t.id, tname: nice(t.name) });
   });
@@ -559,6 +583,7 @@ let starting = false;
 async function begin(cat, title, pool, opts) {
   opts = opts || {};
   if (starting) return;
+  if (!gate(cat)) return;
   const mode = opts.mode || S.mode;
   if (!pool.length && !opts.fixedItems) { toast('Bu fənn üzrə aktiv sual yoxdur.'); SFX.play('error'); return; }
   starting = true;
@@ -580,6 +605,8 @@ async function begin(cat, title, pool, opts) {
   };
   SFX.play('open');
   try { await playIntro(info); } finally { starting = false; }
+  /* Giriş animasiyası zamanı admin bölməni bağlaya bilər — yenidən yoxla */
+  if (!Store.sectionActive(cat)) { renderSetup(); gate(cat); return; }
   Q = {
     cat, title, mode, items, i: 0, pool,
     tid: opts.tid || null, tname: opts.tname || title, baseTitle: opts.baseTitle || title,
@@ -587,7 +614,7 @@ async function begin(cat, title, pool, opts) {
     deadline: mode === 'exam' ? Date.now() + EXAM_SECONDS * 1000 : null,
     timer: null, lastTickSec: -1
   };
-  V = 'quiz';
+  V = 'quiz'; H.push();
   /* Statistika: məşq/imtahan HƏQİQƏTƏN başladı (hər başlanğıc — o cümlədən təkrar — bir dəfə) */
   if (Q.tid) Stats.start(cat, Q.tid, Q.tname, mode);
   Stats.page((mode === 'exam' ? 'İmtahan: ' : 'Məşq: ') + title);
@@ -702,7 +729,7 @@ function renderQ() {
   </section>`;
   exam.innerHTML = h;
   window.scrollTo(0, y);
-  $('#qx').onclick = () => { if (!answered || confirm('İmtahan dayandırılsın? Nəticələr itəcək.')) { SFX.play('nav'); renderSetup(); } };
+  $('#qx').onclick = () => { if (!answered || confirm('İmtahan dayandırılsın? Nəticələr itəcək.')) { SFX.play('nav'); H.back(renderSetup); } };
   exam.querySelectorAll('.opt').forEach(b => b.onclick = () => pick(+b.dataset.k, b));
   exam.querySelectorAll('.pal button').forEach(b => b.onclick = () => { Q.i = +b.dataset.j; SFX.play('nav'); renderQ(); window.scrollTo(0, 0); });
   $('#pv').onclick = () => { Q.i--; SFX.play('nav'); renderQ(); window.scrollTo(0, 0); };
@@ -741,7 +768,7 @@ async function finish() {
   if (!Q || V === 'result') return;
   stopTimer();
   Q.elapsed = Math.round((Date.now() - Q.start) / 1000);
-  V = 'result';
+  V = 'result'; H.replace();
   Stats.finish(Q.mode, Q.items.length ? Q.items.filter(x => x.pick !== null && x.o[x.pick].c).length / Q.items.length * 100 : 0, Q.cat, Q.tid, Q.tname);
   Stats.page('Nəticə: ' + Q.title);
   await playFinish(Q.title);
@@ -819,7 +846,7 @@ function renderResult(filter) {
   $('#rf').onclick = e => { const b = e.target.closest('button'); if (b) { const y = window.scrollY; SFX.play('nav'); renderResult(b.dataset.v); window.scrollTo(0, y); } };
   $('#again').onclick = () => begin(Q.cat, Q.baseTitle, Q.pool, { mode: Q.mode, tid: Q.tid, tname: Q.tname });
   const r = $('#retry'); if (r) r.onclick = () => { const q = Q; begin(q.cat, q.baseTitle + ' · Səhvlər', q.pool, { baseTitle: q.baseTitle, mode: q.mode, tid: q.tid, tname: q.tname, fixedItems: wrongPool.map(x => ({ id: x.id, q: x.q, img: x.img, o: x.o.map(o => ({ ...o })) })) }); };
-  $('#home').onclick = () => { SFX.play('nav'); renderSetup(); };
+  $('#home').onclick = () => { SFX.play('nav'); H.back(renderSetup); };
 }
 
 document.addEventListener('keydown', e => {
@@ -862,4 +889,28 @@ Store.subscribe(() => { if (V === 'cats' || V === 'topics') refreshBody(); });
   if ('ResizeObserver' in window) new ResizeObserver(set).observe(top); else window.addEventListener('resize', set);
 })();
 renderSetup(); renderMat();
+H.replace();
+if (window.Notice) window.Notice.init(Store);
+window.addEventListener('popstate', e => {
+  const st = e.state;
+  if (window.Admin && window.Admin.isOpen && window.Admin.isOpen()) { window.Admin.close(true); if (st && st.i != null) H.i = st.i; return; }
+  if (window.__admClosing) { window.__admClosing = false; if (st && st.i != null) H.i = st.i; return; }
+  if (!st || !st.app) { H.i = 0; H.replace(); return; }
+  /* Davam edən imtahandan geri çıxış: cavab verilibsə təsdiq istə */
+  if (V === 'quiz' && Q && !H.ok && Q.items.some(x => x.pick !== null)) {
+    if (!confirm('İmtahan dayandırılsın? Nəticələr itəcək.')) { history.pushState({ app: 1, i: ++H.i, v: 'quiz', cat: S.cat, tab: H.tab() }, ''); return; }
+  }
+  H.ok = false; H.i = st.i;
+  if (st.tab !== H.tab()) setTab(st.tab);
+  if (st.tab === 'exam') {
+    /* quiz/result halına qayıdış mümkün deyil (Q yoxdur) — bölmə siyahısına göstər */
+    S.cat = st.cat && D.some(c => c.id === st.cat) && Store.sectionActive(st.cat) ? st.cat : null;
+    V = S.cat ? 'topics' : 'cats';
+    if (st.v === 'quiz' || st.v === 'result') H.replace();
+    renderSetup();
+  }
+  window.scrollTo(0, 0);
+});
+/* Server cavabı gələn kimi siyahı yenilənsin (“Yoxlanılır” → real vəziyyət) */
+if (Store.loading) Store.ready.then(() => { if (V === 'cats' || V === 'topics') refreshBody(); });
 })();

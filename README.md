@@ -85,3 +85,18 @@ Firebase Realtime Database Rules bölməsində `exam_admin` yolu üçün oxuma/y
 - `js/admin.js` – admin panel
 - `css/style.css` – dizayn sistemi
 - `pdfs/` – mənbə PDF-lər · `images/` – suallara aid şəkillər
+
+
+## Yeniliklər (admin: Statistika, Canlı ekran, Notice to Mariners)
+
+**Statistika.** “Bu gün (canlı)” kartı və **Günü sıfırla** düyməsi ən yuxarıdadır. Unikal ziyarətçi, orta qalma müddəti, Materiallara keçid, Rejimlər və Materiallar (Aç/Yüklə) hissələri silindi. “Ən çox daxil olunan fənlər” yalnız daxil olma sayı, orta nəticə və payı göstərir. Saat, bölmə, cihaz çubuqlarının və kartların üzərinə gələndə (telefonda toxunanda) qısa izah çıxır.
+
+**Canlı ekran.** “İndi saytda” siyahısında hər cihazın yanında **Canlı bax** düyməsi var. Cihaz yalnız admin baxdığı müddətdə ekranın nüsxəsini, sürüşməni, toxunuşları və hərəkətləri Firebase-ə (`exam_stats/live/<sessiya>`) göndərir; admin onu eyni ölçüdə, real vaxtda görür (toxunduğu yer və element yazılır). **X** və ya **Esc** ilə qayıdılır; bağlananda cihaz göndərməni dayandırır.
+
+**Deaktiv bölmə bug-ı.** Serverdən bölmələrin vəziyyəti gəlməmiş sayt hamısını “aktiv” sayırdı. İndi cavab gələnə qədər kartlarda “Yoxlanılır” yazılır və heç bir girişə icazə verilmir; fənn başlayanda və giriş animasiyasından sonra yenidən yoxlanılır.
+
+**Notice to Mariners.** Admin → Notice: növ (Məlumat/Mühüm/Təcili), başlıq, mətn, canlı önbaxış. Yayımlanan bildiriş sayta ilk daxil olan hər kəsə dənizçi bildirişi kartı kimi göstərilir; “Təsdiq edirəm”dən sonra həmin cihazda bir daha görünmür. Yenilədikdə və ya silib yenisini yaratdıqda yeni ID alır və hamıya yenidən göstərilir.
+
+**Geri düyməsi.** Brauzer/kompüterin geri-irəli düymələri saytdan çıxarmır: imtahan → fənlər → bölmələr → Materiallar arasında bir addım geri qaytarır (davam edən imtahandan çıxanda təsdiq soruşur; admin panel də geri ilə bağlanır).
+
+Firebase Rules: `exam_stats/live` yolu üçün də `.read` / `.write` icazəsi olmalıdır (statistika ilə eyni qayda).

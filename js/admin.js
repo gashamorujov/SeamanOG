@@ -27,6 +27,7 @@ const NAV = [
   ['stats', 'Statistika', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
   ['sections', 'Bölmələr', '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>'],
   ['sound', 'Səslər', '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'],
+  ['notice', 'Notice', '<path d="M12 3v3M5 21V9l7-3 7 3v12M3 21h18M9 21v-5h6v5M12 10v2"/>'],
   ['questions', 'Suallar', '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>'],
   ['backup', 'Ehtiyat', '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>']
 ];
@@ -52,15 +53,21 @@ function open() {
     <nav class="adm-tabs" aria-label="Bölmələr">${navBtns()}</nav>
   </div><div id="adm-mdl"></div>`;
   root.hidden = false; document.body.classList.add('lock');
+  tipEl = null; if (!bindTips.done) { bindTips(); bindTips.done = true; }
+  try { history.pushState(Object.assign({}, history.state || {}, { adm: 1, i: ((history.state && history.state.i) || 0) + 1 }), ''); } catch (e) {}
   if (window.Stats) window.Stats.pause(); /* admin panel açıq olduqda sayma müvəqqəti dayanır */
   if (window.Theme) root.querySelectorAll('[data-theme-slot]').forEach(slot => { const el = window.Theme.segmented(); slot.appendChild(el); themeEls.push(el); });
   root.querySelectorAll('[data-exit]').forEach(b => b.onclick = close);
   root.querySelectorAll('.adm-nav, .adm-tabs').forEach(n => n.onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.t; renderMain(); root.scrollTop = 0; root.scrollTop = 0; } });
   if (unsub) unsub();
-  unsub = Store.subscribe(() => { if (!root.hidden && tab !== 'stats' && tab !== 'sound') renderMain(true); });
+  unsub = Store.subscribe(() => { if (!root.hidden && tab !== 'stats' && tab !== 'sound' && tab !== 'notice') renderMain(true); });
   renderMain();
 }
-function close() { stopStats(); if (window.Stats) window.Stats.resume(); themeEls.forEach(el => el._dispose()); themeEls = []; const mm = $('#adm-mdl'); if (mm) mm.innerHTML = ''; root.hidden = true; root.innerHTML = ''; document.body.classList.remove('lock'); if (unsub) { unsub(); unsub = null; } }
+function close(fromPop) {
+  if (liveClose) { try { liveClose(); } catch (e) {} liveClose = null; }
+  tipHide(); tipEl = null;
+  if (fromPop !== true && history.state && history.state.adm) { window.__admClosing = true; try { history.back(); } catch (e) { window.__admClosing = false; } }
+  stopStats(); if (window.Stats) window.Stats.resume(); themeEls.forEach(el => el._dispose()); themeEls = []; const mm = $('#adm-mdl'); if (mm) mm.innerHTML = ''; root.hidden = true; root.innerHTML = ''; document.body.classList.remove('lock'); if (unsub) { unsub(); unsub = null; } }
 const $ = (s, r = root) => r.querySelector(s);
 
 function renderMain(keepScroll) {
@@ -68,7 +75,7 @@ function renderMain(keepScroll) {
   const y = root.scrollTop;
   root.querySelectorAll('.adm-nav button, .adm-tabs button').forEach(b => { const on = b.dataset.t === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if (tab !== 'stats') stopStats();
-  ({ overview, stats, sections, sound, questions, backup })[tab](am);
+  ({ overview, stats, sections, sound, notice, questions, backup })[tab](am);
   if (keepScroll) root.scrollTop = y;
 }
 
@@ -110,48 +117,46 @@ const TOP_N = 10;
 function stBars(items) {
   if (!items.length) return '<p class="empty">Hələ məlumat yoxdur.</p>';
   const mx = Math.max(1, ...items.map(i => i.n));
-  return `<div class="card st-bars">${items.map(i => `<div class="st-b"><span class="st-l">${esc(i.l)}${i.s ? `<small>${esc(i.s)}</small>` : ''}</span><span class="st-t"><i style="width:${Math.max(3, Math.round(i.n / mx * 100))}%"></i></span><b>${nf(i.n)}</b></div>`).join('')}</div>`;
+  return `<div class="card st-bars">${items.map(i => `<div class="st-b"${i.tip ? ` data-tip="${esc(i.tip)}" tabindex="0"` : ''}><span class="st-l">${esc(i.l)}${i.s ? `<small>${esc(i.s)}</small>` : ''}</span><span class="st-t"><i style="width:${Math.max(3, Math.round(i.n / mx * 100))}%"></i></span><b>${nf(i.n)}</b></div>`).join('')}</div>`;
 }
 
-/* Ən çox daxil olunan fənlər: hər fənn üçün məşq / imtahan / tamamlanan / unikal / orta nəticə */
+/* Ən çox daxil olunan fənlər: sıra, ad, çubuq, daxil olma sayı, orta nəticə, pay */
 function stTopics(sm, all) {
   const total = sm.topics.reduce((n, t) => n + t.n, 0);
   if (!sm.topics.length) return '<p class="empty">Bu gün hələ heç bir fənn üzrə məşq və ya imtahan başlanmayıb.</p>';
   const list = all ? sm.topics : sm.topics.slice(0, TOP_N);
   const mx = Math.max(1, ...list.map(t => t.n));
-  const cell = (v, l) => `<span class="st-m"><b>${v}</b><small>${l}</small></span>`;
-  const rows = list.map((t, i) => `<div class="st-tr">
+  const rows = list.map((t, i) => {
+    const share = total ? pct(t.n, total) : 0;
+    const tip = `${nice(t.nm)} — ${nf(t.n)} daxil olma, payı ${share}%${t.avg == null ? '' : ', orta nəticə ' + t.avg + '%'}`;
+    return `<div class="st-tr" data-tip="${esc(tip)}" tabindex="0">
       <span class="st-rk">${i + 1}</span>
       <div class="st-tn"><b>${esc(nice(t.nm))}</b><small>${esc(CATN[t.c] || '')}</small><span class="st-t"><i style="width:${Math.max(3, Math.round(t.n / mx * 100))}%"></i></span></div>
-      <div class="st-tm">${cell(nf(t.n), 'Daxil olma')}${cell(nf(t.p), 'Məşq')}${cell(nf(t.e), 'İmtahan')}${cell(nf(t.fp + t.fe), 'Tamamlanan')}${cell(nf(t.u), 'Unikal')}${cell(t.avg == null ? '—' : t.avg + '%', 'Orta nəticə')}${cell(total ? pct(t.n, total) + '%' : '—', 'Pay')}</div>
-    </div>`).join('');
-  const more = sm.topics.length > TOP_N ? `<button class="btn sm" id="st-all">${all ? 'Yalnız ilk ' + TOP_N + ' fənni göstər' : 'Bütün fənlər (' + sm.topics.length + ')'}</button>` : '';
-  return `<div class="card st-tp">${rows}</div>${more ? `<div class="st-more">${more}</div>` : ''}
-    <p class="note st-note">“Daxil olma” yalnız məşq və ya imtahan həqiqətən başlayanda artır (fənn kartına kliklə yox). “Yenidən başla” və “Səhvləri təkrar et” də ayrıca başlanğıc sayılır. “Unikal” — həmin fənnə girən fərqli cihaz sayıdır.</p>`;
+      <div class="st-tm"><span class="st-m"><b>${nf(t.n)}</b><small>Daxil olma</small></span><span class="st-m"><b>${t.avg == null ? '—' : t.avg + '%'}</b><small>Orta nəticə</small></span></div>
+    </div>`;
+  }).join('');
+  const more = sm.topics.length > TOP_N ? `<div class="st-more"><button class="btn sm" id="st-all">${all ? 'Yalnız ilk ' + TOP_N + ' fənni göstər' : 'Bütün fənlər (' + sm.topics.length + ')'}</button></div>` : '';
+  return `<div class="card st-tp">${rows}</div>${more}`;
 }
 
 function stDayHTML(sm, all) {
   const tn = sm.topics.reduce((n, t) => n + t.n, 0), fin = sm.fin.practice + sm.fin.exam;
-  const startsTotal = sm.starts.practice + sm.starts.exam;
-  const matN = sm.mats.reduce((n, m) => n + m.n, 0);
-  const peak = Math.max(...sm.hours), ph = sm.hours.indexOf(peak);
-  const modes = [['practice', 'Məşq rejimi'], ['exam', 'İmtahan rejimi']].map(([k, l]) =>
-    `<div class="a-row"><div class="grow"><b>${l}</b><span>Başlanan: ${nf(sm.starts[k])} · Tamamlanan: ${nf(sm.fin[k])}${sm.starts[k] ? ' (' + Math.min(100, pct(sm.fin[k], sm.starts[k])) + '%)' : ''}${sm.fin[k] ? ' · Orta nəticə: ' + sm.score[k] + '%' : ''}</span></div></div>`).join('');
-  const hours = `<div class="card st-hours">${sm.hours.map((n, h) => `<div class="st-h" title="${h}:00 — ${n}"><i style="height:${n ? Math.max(4, Math.round(n / peak * 100)) : 0}%"></i><span>${h % 3 === 0 ? h : ''}</span></div>`).join('')}</div>`;
+  const startsTotal = sm.starts.practice + sm.starts.exam, enter = Math.max(tn, startsTotal);
+  const peak = Math.max(...sm.hours), ph = sm.hours.indexOf(peak), hTot = sm.hours.reduce((a, b) => a + b, 0);
+  const hours = `<div class="card st-hours">${sm.hours.map((n, h) => `<div class="st-h" data-tip="${String(h).padStart(2, '0')}:00–${String((h + 1) % 24).padStart(2, '0')}:00 — ${nf(n)} açılış${hTot ? ' (' + pct(n, hTot) + '%)' : ''}" tabindex="0"><i style="height:${n ? Math.max(4, Math.round(n / peak * 100)) : 0}%"></i><span>${h % 3 === 0 ? h : ''}</span></div>`).join('')}</div>`;
   const cats = Object.keys(CATN).map(k => ({ l: CATN[k], n: sm.cats[k] || 0 })).filter(x => x.n);
-  return `<div class="a-kpis">
-    <div class="a-kpi"><b>${nf(sm.opens)}</b><span>Saytın açılması</span></div>
-    <div class="a-kpi"><b>${nf(sm.unique)}</b><span>Unikal ziyarətçi</span></div>
-    <div class="a-kpi"><b>${sm.opens ? fmtDur(sm.avg) : '—'}</b><span>Orta qalma müddəti</span></div>
-    <div class="a-kpi"><b>${nf(Math.max(tn, startsTotal))}</b><span>Fənnə daxil olma</span></div>
-    <div class="a-kpi"><b>${nf(fin)}</b><span>Tamamlanan test</span></div>
-    <div class="a-kpi"><b>${nf(sm.tabs.materials)}</b><span>Materiallar bölməsinə keçid</span></div></div>
-  <h2>Rejimlər</h2><div class="a-list">${modes}</div>
+  const catTot = cats.reduce((n, c) => n + c.n, 0);
+  const devs = Object.keys(DEVN).map(k => ({ l: DEVN[k], n: sm.dev[k] })).filter(x => x.n);
+  const devTot = devs.reduce((n, c) => n + c.n, 0);
+  const kpi = (v, l, tip) => `<div class="a-kpi" data-tip="${esc(tip)}" tabindex="0"><b>${v}</b><span>${l}</span></div>`;
+  return `<div class="a-kpis k3">
+    ${kpi(nf(sm.opens), 'Saytın açılması', 'Sayta yeni daxil olan sessiyaların sayı (səhifənin yenilənməsi yeni açılış sayılmır).')}
+    ${kpi(nf(enter), 'Fənnə daxil olma', 'Məşq və ya imtahan həqiqətən başlayanda artır — fənn kartına sadəcə klik sayılmır.')}
+    ${kpi(nf(fin), 'Tamamlanan test', 'Sona çatdırılıb nəticəsi göstərilən məşq və imtahanların cəmi.')}</div>
   <h2>Ən çox daxil olunan fənlər</h2>${stTopics(sm, all)}
-  ${cats.length ? `<h2>Bölmələr üzrə daxil olma</h2>${stBars(cats)}` : ''}
+  ${cats.length ? `<h2>Bölmələr üzrə daxil olma</h2>${stBars(cats.map(c => ({ ...c, tip: `${c.l} — ${nf(c.n)} daxil olma (${pct(c.n, catTot)}%)` })))}` : ''}
   <h2>Saat üzrə açılış</h2>${hours}${peak ? `<p class="note st-note">Ən yüklü saat: ${String(ph).padStart(2, '0')}:00–${String((ph + 1) % 24).padStart(2, '0')}:00 (${peak} açılış)</p>` : ''}
-  <h2>Cihazlar</h2>${stBars(Object.keys(DEVN).map(k => ({ l: DEVN[k], n: sm.dev[k] })).filter(x => x.n))}
-  <h2>Materiallar (Aç / Yüklə)${matN ? ` <span class="pill">${nf(matN)}</span>` : ''}</h2>${stBars(sm.mats.slice(0, 10).map(m => ({ l: nice(m.nm), n: m.n })))}`;
+  ${devs.length ? `<h2>Cihazlar</h2>${stBars(devs.map(c => ({ ...c, tip: `${c.l} — ${nf(c.n)} açılış (${pct(c.n, devTot)}%)` })))}` : ''}`;
 }
 
 /* Günü sıfırla — təsdiq pəncərəsi (geri qaytarmaq olmur) */
@@ -180,11 +185,11 @@ function stats(am) {
   const S = window.Stats, my = stToken;
   am.innerHTML = `<h1>Statistika</h1><p class="sub">Saytdan istifadə · keçmiş günlər avtomatik analiz olunub arxivə düşür</p>
   <div id="st-warn"></div>
-  <div id="st-health"></div>
-  <div class="a-list" id="st-dev"></div>
+  <div class="card st-hero" id="st-dh"></div>
   <h2>İndi saytda <span class="pill" id="st-n">0</span></h2><div class="a-list" id="st-live"></div>
-  <div class="a-top st-dh" id="st-dh"></div><div id="st-day"></div>
-  <h2>Arxiv</h2><div class="a-list" id="st-arch"></div>`;
+  <div id="st-day"></div>
+  <h2>Arxiv</h2><div class="a-list" id="st-arch"></div>
+  <h2>Sistem</h2><div id="st-health"></div><div class="a-list" id="st-dev"></div>`;
   const warn = (cls, t, d) => { $('#st-warn').innerHTML = `<div class="card a-sync ${cls}"><div class="dot"></div><div><b>${t}</b><p>${d}</p></div></div>`; };
   if (!S || !S.remote) { warn('warn', 'Statistika söndürülüb', 'Statistika yalnız Firebase Realtime Database bağlantısı ilə işləyir. js/config.js faylında Firebase ünvanını yoxlayın.'); return; }
   const permErr = () => warn('bad', 'Statistika bazasına çıxış yoxdur', 'Firebase Realtime Database Rules bölməsində “exam_stats” yolu üçün oxuma və yazma icazəsi verin.');
@@ -226,8 +231,9 @@ function stats(am) {
   const drawLive = () => {
     const el = $('#st-live'); if (!el || !live()) return;
     $('#st-n').textContent = on.list.length;
-    el.innerHTML = on.list.length ? on.list.map(o => `<div class="a-row"><span class="st-dot"></span><div class="grow"><b>Ziyarətçi #${esc(o.v)} · ${esc(o.d)}</b><span>${esc(o.page || '—')} · saytda ${fmtDur((S.serverNow() - o.since) / 1000)}</span></div></div>`).join('')
+    el.innerHTML = on.list.length ? on.list.map(o => `<div class="a-row"><span class="st-dot"></span><div class="grow"><b>Ziyarətçi #${esc(o.v)} · ${esc(o.d)}</b><span>${esc(o.page || '—')} · saytda ${fmtDur((S.serverNow() - o.since) / 1000)}</span></div><button class="btn sm lv-btn" data-id="${esc(o.id)}" data-n="${esc('#' + o.v + ' · ' + o.d)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>Canlı bax</button></div>`).join('')
       : '<p class="empty">Hazırda saytda aktiv istifadəçi yoxdur.</p>';
+    el.querySelectorAll('.lv-btn').forEach(b => b.onclick = () => liveView(b.dataset.id, b.dataset.n));
   };
   stCleanup.push(S.watchOnline(list => { on = { list }; drawLive(); }, permErr));
   const tm = setInterval(drawLive, 15000); stCleanup.push(() => clearInterval(tm));
@@ -240,8 +246,8 @@ function stats(am) {
     const isToday = SD.day === 'today', day = isToday ? S.today() : SD.day;
     let cur = null, rst = null;
     const head = () => {
-      dh.innerHTML = `<div><h2>${isToday ? 'Bu gün (canlı)' : 'Arxiv'} · ${fmtDay(day)}</h2>${rst ? `<p class="note st-note" style="margin:4px 0 0">Son sıfırlama: ${fmtAt(rst.at)}${rst.n > 1 ? ' · ' + rst.n + ' dəfə' : ''}</p>` : ''}</div>
-        <div class="st-acts">${isToday ? '' : '<button class="btn sm" id="st-back">Bu günə qayıt</button>'}<button class="btn sm dng" id="st-reset">${isToday ? 'Günü sıfırla' : 'Bu günü sil'}</button></div>`;
+      dh.innerHTML = `<div class="st-hero-l"><span class="st-pulse${isToday ? '' : ' off'}" aria-hidden="true"></span><div><small>${isToday ? 'Bu gün · canlı' : 'Arxiv'}</small><b>${fmtDay(day)}</b>${rst ? `<span class="st-rs">Son sıfırlama: ${fmtAt(rst.at)}${rst.n > 1 ? ' · ' + rst.n + ' dəfə' : ''}</span>` : ''}</div></div>
+        <div class="st-acts">${isToday ? '' : '<button class="btn sm" id="st-back">Bu günə qayıt</button>'}<button class="btn dng" id="st-reset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>${isToday ? 'Günü sıfırla' : 'Bu günü sil'}</button></div>`;
       const bk = $('#st-back'); if (bk) bk.onclick = goToday;
       $('#st-reset').onclick = () => confirmReset(day, cur, goToday);
     };
@@ -486,6 +492,157 @@ function backup(am) {
   $('#br').onclick = async () => { if (!confirm('Bütün admin dəyişiklikləri silinsin?')) return; try { await Store.resetAll(); toast('Bütün dəyişikliklər sıfırlandı.'); } catch (e) { toast(e.message); } };
 }
 
-window.Admin = { open, close };
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !root.hidden && !$('#adm-mdl').innerHTML) close(); });
+
+/* ---------- Qısa məlumat (tooltip): üzərinə gələndə (PC) və ya toxunanda (telefon) ---------- */
+let tipEl = null, tipT = 0;
+function tipHide() { if (tipEl) tipEl.classList.remove('on'); }
+function tipShow(el, sticky) {
+  const t = el && el.dataset.tip; if (!t) return;
+  if (!tipEl || !tipEl.isConnected) { tipEl = document.createElement('div'); tipEl.className = 'st-tip'; tipEl.setAttribute('role', 'tooltip'); root.appendChild(tipEl); }
+  tipEl.textContent = t; tipEl.style.left = '0px'; tipEl.style.top = '0px'; tipEl.classList.add('on');
+  const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight, vw = document.documentElement.clientWidth;
+  let x = r.left + r.width / 2 - w / 2; x = Math.max(10, Math.min(vw - w - 10, x));
+  let y = r.top - h - 10; if (y < 10) y = r.bottom + 10;
+  tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px';
+  clearTimeout(tipT); if (sticky) tipT = setTimeout(tipHide, 3200);
+}
+function bindTips() {
+  root.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') { const el = e.target.closest('[data-tip]'); if (el) tipShow(el); } });
+  root.addEventListener('pointerout', e => { if (e.pointerType === 'mouse' && e.target.closest('[data-tip]')) tipHide(); });
+  root.addEventListener('click', e => { const el = e.target.closest('[data-tip]'); if (el) tipShow(el, true); else tipHide(); });
+  root.addEventListener('focusin', e => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el) tipShow(el); });
+  root.addEventListener('focusout', tipHide);
+  root.addEventListener('scroll', tipHide, { passive: true });
+}
+
+/* ---------- Canlı ekran: seçilmiş cihazın ekranı real vaxtda ---------- */
+function liveView(id, label) {
+  const S = window.Stats; if (!S || !S.remote) { toast('Canlı ekran üçün Firebase bağlantısı lazımdır.'); return; }
+  const ref = S.liveRef(id); if (!ref) return;
+  const hostEl = document.createElement('div'); hostEl.id = 'lv'; hostEl.className = 'lv';
+  hostEl.innerHTML = `<div class="lv-bar"><div class="lv-ttl"><span class="lv-st" id="lv-st"></span><div><b>${esc(label || 'Cihaz')}</b><small id="lv-sub">Bağlanır…</small></div></div>
+      <button class="lv-x" id="lv-x" aria-label="Bağla (Esc)" title="Bağla (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="lv-body"><div class="lv-stage" id="lv-stage"><div class="lv-wait" id="lv-wait"><span class="lv-spin"></span><p>Cihazdan ekran gözlənilir…</p></div>
+      <div class="lv-dev" id="lv-dev" hidden><iframe id="lv-fr" title="İstifadəçi ekranı" sandbox="allow-same-origin" tabindex="-1"></iframe><div class="lv-ptr" id="lv-ptr" hidden><i></i></div><div class="lv-tag" id="lv-tag" hidden></div></div></div>
+      <aside class="lv-feed"><h4>Son hərəkətlər</h4><ol id="lv-log"><li class="empty">Hələ hərəkət yoxdur.</li></ol></aside></div>`;
+  root.appendChild(hostEl);
+  const $l = q => hostEl.querySelector(q);
+  const fr = $l('#lv-fr'), dev = $l('#lv-dev'), stage = $l('#lv-stage'), ptr = $l('#lv-ptr'), tag = $l('#lv-tag');
+  let alive = true, size = { w: 390, h: 800 }, lastHtml = null, lastF = null, ready = false, offline = false, tagT = 0, gotAny = false;
+
+  /* iframe skeleti: saytın öz CSS-i, animasiyalar söndürülmüş, toxunuşlar bağlı */
+  const links = Array.from(document.head.querySelectorAll('link[rel="stylesheet"]')).map(l => l.outerHTML).join('');
+  fr.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${links}
+    <style>*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}.reveal{opacity:1!important;transform:none!important}html,body{pointer-events:none!important;scrollbar-width:none}::-webkit-scrollbar{display:none}#toast{transition:none!important}</style></head><body></body></html>`;
+  fr.onload = () => { ready = true; if (lastF) apply(lastF); };
+
+  function fit() {
+    const sw = stage.clientWidth - 24, sh = stage.clientHeight - 24;
+    const k = Math.min(1, sw / size.w, sh / size.h);
+    dev.style.width = size.w + 'px'; dev.style.height = size.h + 'px';
+    dev.style.transform = `scale(${k})`; dev.style.margin = `${(size.h * k - size.h) / 2}px ${(size.w * k - size.w) / 2}px`;
+  }
+  function apply(f) {
+    lastF = f; if (!ready) return;
+    gotAny = true; $l('#lv-wait').hidden = true; dev.hidden = false;
+    if (f.w && f.h && (f.w !== size.w || f.h !== size.h)) { size = { w: f.w, h: f.h }; fit(); }
+    const d = fr.contentDocument; if (!d || !d.body) return;
+    d.documentElement.setAttribute('data-theme', f.th || 'blue');
+    d.body.className = f.bc || '';
+    if (typeof f.html === 'string' && f.html !== lastHtml) { d.body.innerHTML = f.html; lastHtml = f.html; }
+    try { fr.contentWindow.scrollTo(f.sx || 0, f.sy || 0); } catch (e) {}
+    setSub();
+  }
+  function setSub(txt) {
+    const st = $l('#lv-st'), sub = $l('#lv-sub');
+    st.className = 'lv-st' + (offline ? ' off' : gotAny ? ' on' : '');
+    sub.textContent = txt || (offline ? 'Cihaz saytdan ayrılıb' : gotAny ? 'Canlı · ' + size.w + '×' + size.h + (lastF && lastF.tab ? ' · ' + (lastF.tab === 'materials' ? 'Materiallar' : 'İmtahan') : '') : 'Bağlanır…');
+  }
+
+  /* baxış işarəsi: hər 5 saniyədən bir (cihaz yalnız bu zaman ekran göndərir) */
+  const beat = () => { try { ref.child('w').set(S.serverNow()); } catch (e) {} };
+  beat(); const bt = setInterval(beat, 5000);
+  const offF = ref.child('f').on('value', s => { const v = s.val(); if (v) apply(v); });
+  const offP = ref.child('p').on('value', s => {
+    const p = s.val(); if (!p || !dev || dev.hidden) return;
+    ptr.hidden = false; ptr.style.left = (p.x * 100) + '%'; ptr.style.top = (p.y * 100) + '%';
+    ptr.className = 'lv-ptr ' + (p.m === 'touch' ? 'touch' : 'mouse') + (p.k === 'down' ? ' down' : '');
+    if (p.k === 'down') {
+      ptr.firstElementChild.style.animation = 'none'; void ptr.offsetWidth; ptr.firstElementChild.style.animation = '';
+      if (p.el) { tag.textContent = p.el; tag.hidden = false; tag.style.left = (p.x * 100) + '%'; tag.style.top = (p.y * 100) + '%'; tag.classList.toggle('flip', p.y > .8); clearTimeout(tagT); tagT = setTimeout(() => { tag.hidden = true; }, 2600); }
+    }
+    if (p.k === 'up' && p.m === 'touch') setTimeout(() => { if (ptr.className.indexOf('down') < 0) ptr.hidden = true; }, 700);
+  });
+  const offA = ref.child('a').on('value', s => {
+    const a = s.val(), arr = Array.isArray(a) ? a : (a ? Object.keys(a).map(k => a[k]) : []);
+    const ol = $l('#lv-log'); if (!ol) return;
+    ol.innerHTML = arr.length ? arr.slice().reverse().map(x => `<li><time>${fmtAt(x.t).slice(11)}</time><span>${esc(x.x)}</span></li>`).join('') : '<li class="empty">Hələ hərəkət yoxdur.</li>';
+  });
+  /* cihaz saytdan çıxıbsa bildir */
+  const offO = S.watchOnline(list => { offline = !list.some(o => o.id === id); setSub(); }, () => {});
+
+  function closeLv() {
+    if (!alive) return; alive = false;
+    clearInterval(bt); clearTimeout(tagT);
+    try { ref.child('f').off('value', offF); ref.child('p').off('value', offP); ref.child('a').off('value', offA); ref.child('w').remove(); } catch (e) {}
+    try { offO(); } catch (e) {}
+    window.removeEventListener('resize', fit); document.removeEventListener('keydown', onKey, true);
+    hostEl.remove();
+  }
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLv(); } };
+  document.addEventListener('keydown', onKey, true);
+  window.addEventListener('resize', fit);
+  $l('#lv-x').onclick = closeLv;
+  liveClose = closeLv;
+  requestAnimationFrame(() => { hostEl.classList.add('in'); fit(); });
+  setTimeout(() => { if (alive && !gotAny) { $l('#lv-wait p').textContent = 'Cihazdan cavab gəlmir. İstifadəçi saytı açıq saxlamalıdır (səhifə arxa planda olarsa gecikmə ola bilər).'; } }, 9000);
+}
+let liveClose = null;
+
+/* ---------- Notice to Mariners ---------- */
+function notice(am) {
+  const N = window.Notice, cur = Store.notice;
+  if (!N) { am.innerHTML = '<h1>Notice to Mariners</h1><p class="empty">Modul yüklənməyib.</p>'; return; }
+  const draft = { kind: cur ? cur.kind : 'info', title: cur ? cur.title : '', text: cur ? cur.text : '' };
+  am.innerHTML = `<h1>Notice to Mariners</h1><p class="sub">Yazdığınız məlumat sayta <b>ilk dəfə daxil olan hər kəsə</b> dənizçi bildirişi kimi göstərilir. “Təsdiq edirəm” düyməsindən sonra həmin cihazda bir daha görünmür.</p>
+  <div class="card a-sync ${cur ? 'ok' : 'warn'}" id="nt-state"></div>
+  <div class="nt-grid">
+    <div class="card nt-form">
+      <div class="f"><label>Növ</label><div class="seg nt-kind" id="nt-kind">${Object.keys(N.KINDS).map(k => `<button type="button" data-k="${k}" class="${draft.kind === k ? 'on' : ''}">${N.KINDS[k].name}</button>`).join('')}</div></div>
+      <div class="f"><label for="nt-t">Başlıq</label><input id="nt-t" maxlength="120" placeholder="Məs: İmtahan suallarında yenilənmə" value="${esc(draft.title)}"></div>
+      <div class="f"><label for="nt-x">Mətn</label><textarea id="nt-x" rows="7" maxlength="2000" placeholder="Bildirişin mətni…">${esc(draft.text)}</textarea><small class="nt-cnt" id="nt-c"></small></div>
+      <div class="err" id="nt-er" hidden></div>
+      <div class="row end nt-acts"><button class="btn dng" id="nt-del"${cur ? '' : ' hidden'}>Notice-i sil</button><span class="sp"></span><button class="btn pri" id="nt-save">${cur ? 'Yenilə və hamıya yenidən göstər' : 'Yayımla'}</button></div>
+    </div>
+    <div class="nt-prev"><h2>Önbaxış</h2><div class="mn-prev" id="nt-pv"></div><p class="note st-note">Hər dəfə “Yayımla/Yenilə” basanda bildiriş yeni sayılır və bütün istifadəçilərə sayta növbəti daxil olanda yenidən göstərilir. Silib yenisini yaratmaq da eyni nəticəni verir.</p></div>
+  </div>`;
+  const $a = q => am.querySelector(q);
+  const state = () => {
+    const c = Store.notice;
+    $a('#nt-state').innerHTML = `<div class="dot"></div><div><b>${c ? 'Aktiv notice var' : 'Hazırda aktiv notice yoxdur'}</b><p>${c ? `${esc(N.numOf(c))} · ${esc(N.dateOf(c))} · ${esc(N.KINDS[c.kind].name)} — istifadəçilər tərəfindən təsdiqlənənə qədər sayta ilk girişdə görünür.` : 'Aşağıdakı formanı doldurub yayımlasanız, saytı açan hər kəs bildirişi görəcək.'}</p></div>`;
+    $a('#nt-state').className = 'card a-sync ' + (c ? 'ok' : 'warn');
+  };
+  const prev = () => {
+    $a('#nt-c').textContent = draft.text.length + ' / 2000';
+    $a('#nt-pv').innerHTML = (draft.title.trim() || draft.text.trim()) ? N.card({ id: cur ? cur.id : 'abc', kind: draft.kind, title: draft.title.trim(), text: draft.text, ts: cur ? cur.ts : Date.now() }, true) : '<p class="empty">Başlıq və mətn yazdıqca önbaxış burada görünəcək.</p>';
+  };
+  state(); prev();
+  $a('#nt-kind').onclick = e => { const b = e.target.closest('button'); if (!b) return; draft.kind = b.dataset.k; $a('#nt-kind').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); prev(); };
+  $a('#nt-t').oninput = e => { draft.title = e.target.value; prev(); };
+  $a('#nt-x').oninput = e => { draft.text = e.target.value; prev(); };
+  const err = m => { const er = $a('#nt-er'); er.textContent = m; er.hidden = !m; };
+  $a('#nt-save').onclick = async () => {
+    err(''); if (!draft.title.trim() && !draft.text.trim()) { err('Başlıq və ya mətn yazın.'); return; }
+    const b = $a('#nt-save'); b.disabled = true;
+    try { await Store.setNotice({ kind: draft.kind, title: draft.title.trim(), text: draft.text.trim() }); toast('Notice yayımlandı. İstifadəçilər sayta növbəti daxil olanda görəcək.'); notice(am); }
+    catch (e) { err(e.message); b.disabled = false; }
+  };
+  $a('#nt-del').onclick = async () => {
+    if (!confirm('Notice silinsin? İstifadəçilər artıq görməyəcək.')) return;
+    try { await Store.clearNotice(); toast('Notice silindi.'); notice(am); } catch (e) { err(e.message); }
+  };
+}
+
+window.Admin = { open, close, isOpen: () => !root.hidden };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !root.hidden && !$('#adm-mdl').innerHTML && !$('#lv')) close(); });
 })();

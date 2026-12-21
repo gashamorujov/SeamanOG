@@ -335,7 +335,11 @@
     page: page, tab: tab, start: start, topic: start, finish: finish, material: material,
     pause: pause, resume: resume, setExcluded: setExcluded, disable: pause,
     summarize: summarize, finalizePending: finalizePending, resetDay: resetDay, selfTest: selfTest,
-    watchOnline: watchOnline, watchDay: watchDay, listArchive: listArchive, getArchive: getArchive
+    watchOnline: watchOnline, watchDay: watchDay, listArchive: listArchive, getArchive: getArchive,
+    /* Canlı ekran modulu üçün: sessiya açarı və bazaya çıxış */
+    sessionKey: function () { return sid ? key(sid) : ''; },
+    liveRef: function (p) { return root ? ref('live/' + p) : null; },
+    get active() { return started && !blocked() && !!presence; }
   };
   window.Stats = Stats;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', begin); else begin();
