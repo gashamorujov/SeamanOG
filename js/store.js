@@ -6,14 +6,28 @@
   const CATS = (window.EXAM && window.EXAM.categories) || [];
   const firebaseCfg = cfg.firebase;
   const REMOTE = !!(firebaseCfg && firebaseCfg.databaseURL && window.firebase && firebase.database);
+  const SOUND_PACKS = ['crystal', 'soft', 'digital', 'marine', 'arcade', 'aqua', 'harp', 'space'];
   let st = blank();
   let status = REMOTE ? 'connecting' : 'local';
+  /* Bölmələrin aktivliyi serverdən ilk cavab gələnə qədər MƏLUM DEYİL — o vaxta qədər heç bir girişə icazə verilmir */
+  let synced = !REMOTE;
   const subs = new Set();
-  function blank() { return { settings: {}, overrides: {}, hidden: {}, custom: {} }; }
+  function normSound(s) {
+    s = s || {}; const v = Number(s.vol);
+    return { pack: SOUND_PACKS.includes(s.pack) ? s.pack : 'crystal', vol: isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 80, ui: s.ui !== false, answer: s.answer !== false, tick: s.tick !== false, vibe: s.vibe !== false };
+  }
+  const NOTICE_KINDS = ['info', 'important', 'urgent'];
+  function normNotice(n) {
+    if (!n || typeof n !== 'object' || !n.id || (!n.title && !n.text)) return null;
+    return { id: String(n.id), kind: NOTICE_KINDS.includes(n.kind) ? n.kind : 'info', title: String(n.title || '').slice(0, 120), text: String(n.text || '').slice(0, 2000), ts: Number(n.ts) || 0 };
+  }
+  function blank() { return { settings: {}, overrides: {}, hidden: {}, custom: {}, sound: normSound(), notice: null }; }
   const arr = v => Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.keys(v).sort((a, b) => a - b).map(k => v[k]) : []);
   function normalize(raw) {
     raw = raw || {};
     const o = blank();
+    o.sound = normSound(raw.sound);
+    o.notice = normNotice(raw.notice);
     for (const [k, v] of Object.entries(raw.settings || {})) if (v && typeof v === 'object') o.settings[k] = { active: v.active !== false };
     for (const [id, v] of Object.entries(raw.overrides || {})) if (v && typeof v.q === 'string') o.overrides[id] = { q: v.q, o: arr(v.o).map(String), a: Number(v.a), ts: v.ts || 0 };
     for (const [id, v] of Object.entries(raw.hidden || {})) if (v) o.hidden[id] = true;
@@ -63,7 +77,7 @@
     const out = [];
     for (const q of topic.questions) {
       const ov = st.overrides[q.id];
-      out.push({ id: q.id, topicId: topic.id, q: ov ? ov.q : q.q, o: ov ? ov.o : q.o, a: ov ? ov.a : q.a, img: q.img || [], edited: !!ov, hidden: !!st.hidden[q.id], custom: false });
+      out.push({ id: q.id, topicId: topic.id, q: ov ? ov.q : q.q, o: ov ? ov.o : q.o, a: ov ? ov.a : q.a, also: ov ? undefined : q.also, img: q.img || [], edited: !!ov, hidden: !!st.hidden[q.id], custom: false });
     }
     const cu = st.custom[topic.id] || {};
     for (const id of Object.keys(cu)) { const c = cu[id]; out.push({ id, topicId: topic.id, q: c.q, o: c.o, a: c.a, img: [], edited: false, hidden: !!c.hidden, custom: true }); }
@@ -75,7 +89,13 @@
     get status() { return status; },
     get state() { return st; },
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
-    sectionActive(id) { return !(st.settings[id] && st.settings[id].active === false); },
+    get sound() { return st.sound; },
+    setSound(patch) { return mutate(['sound'], normSound(Object.assign({}, st.sound, patch))); },
+    get loading() { return !synced; },
+    sectionActive(id) { return synced && !(st.settings[id] && st.settings[id].active === false); },
+    get notice() { return st.notice; },
+    setNotice(d) { return mutate(['notice'], normNotice({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind: d.kind, title: d.title, text: d.text, ts: Date.now() })); },
+    clearNotice() { return mutate(['notice'], undefined); },
     setSection(id, active) { return mutate(['settings', id], { active: !!active }); },
     questions: effective, adminList, original,
     saveQuestion(id, d) { return mutate(['overrides', id], { q: d.q, o: d.o, a: d.a, ts: Date.now() }); },
@@ -93,7 +113,10 @@
   if (REMOTE && rootRef) {
     api.ready = new Promise(resolve => {
       let first = true;
-      rootRef.on('value', snap => { st = normalize(snap.val()); status = 'online'; emit(); if (first) { first = false; resolve(); } }, error => { status = 'error'; console.error('Firebase Realtime Database:', error); emit(); if (first) { first = false; resolve(); } });
+      const done = () => { synced = true; if (first) { first = false; resolve(); } };
+      /* Şəbəkə yoxdursa sayt 10 saniyədən sonra yenə də açılsın (server cavabı gəlsə dərhal üzərinə yazılır) */
+      setTimeout(() => { if (!synced) { done(); emit(); } }, 10000);
+      rootRef.on('value', snap => { st = normalize(snap.val()); status = 'online'; done(); emit(); }, error => { status = 'error'; console.error('Firebase Realtime Database:', error); done(); emit(); });
     });
   } else {
     loadLocal(); api.ready = Promise.resolve();
