@@ -2,6 +2,9 @@
 'use strict';
 const D = (window.EXAM && window.EXAM.categories) || [];
 const Store = window.Store;
+const SFX = window.SFX || { play() {}, vibrate() {} };
+const Stats = window.Stats || { page() {}, tab() {}, topic() {}, finish() {} };
+const FX = window.FX || { burst() {}, confetti() {} };
 const CAT = {
   siravi: { title: 'Sıravi heyət hazırlığı', desc: 'Gəmi sıravi heyəti üçün imtahan mövzuları' },
   special: { title: 'Xüsusi hazırlıq', desc: 'Xüsusi hazırlıq kursları üzrə fənnlər' },
@@ -13,14 +16,18 @@ const ICON = {
   certdip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5"/><path d="M8.5 13.5L7 21l5-3 5 3-1.5-7.5"/></svg>'
 };
 const MSG = 'Hal hazırda bu bölümə yenilənir. Tezliklə işlək vəziyyətdə olacaq.';
-const DURATION = 40 * 60;
+/* İmtahan rejimi qaydaları: random 20 sual, 20 dəqiqə, hər sualda 5 variant */
+const EXAM_COUNT = 20;
+const EXAM_SECONDS = 20 * 60;
 const L = 'ABCDEFGH';
+const optL = k => L[k] || String(k + 1);
 const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const enc = p => p.split('/').map(encodeURIComponent).join('/');
 const norm = s => String(s).toLowerCase().replace(/ə/g, 'e').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g');
+const keyOf = s => norm(s).replace(/\s+/g, ' ').trim();
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const nice = n => { n = n.replace(/^Sıravi heyət\s*-\s*/i, '').replace(/\s+imtahan mövzuları üzrə nümunəvi suallar$/i, '').trim(); return n.charAt(0).toLocaleUpperCase('az') + n.slice(1); };
 const fmtSize = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB';
@@ -35,16 +42,42 @@ window.AppToast = toast;
 
 function modal(title, body, btn) {
   const m = $('#modal');
-  m.innerHTML = `<div class="mdl-bg"><div class="mdl" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p>${esc(body)}</p><button class="btn pri" id="mx">${esc(btn || 'Bağla')}</button></div></div>`;
+  const IC = '<span class="mdl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>';
+  m.innerHTML = `<div class="mdl-bg"><div class="mdl note" role="dialog" aria-modal="true">${IC}<h3>${esc(title)}</h3><p>${esc(body)}</p><button class="btn pri" id="mx">${esc(btn || 'Bağla')}</button></div></div>`;
   m.hidden = false;
   const close = () => { m.hidden = true; m.innerHTML = ''; };
   $('#mx').onclick = close; $('.mdl-bg', m).onclick = e => { if (e.target.classList.contains('mdl-bg')) close(); };
 }
 
+/* Bölmə qapısı: server cavabı gələnə qədər və ya bölmə deaktivdirsə HEÇ BİR giriş yoxdur */
+function gate(id) {
+  if (Store.loading) { SFX.play('error'); toast('Bölmələrin vəziyyəti yoxlanılır, bir saniyə gözləyin…'); return false; }
+  if (!Store.sectionActive(id)) { SFX.play('error'); modal(CAT[id].title, MSG); return false; }
+  return true;
+}
+
+/* ---------- brauzer tarixçəsi (geri/irəli düymələri saytdan çıxarmır, əvvəlki hissəyə qaytarır) ---------- */
+const H = {
+  i: 0, ok: false,
+  tab() { const a = document.querySelector('.tab.active'); return a ? a.dataset.tab : 'exam'; },
+  snap() { return { app: 1, i: H.i, v: V === 'result' ? 'result' : V, cat: S.cat, tab: H.tab() }; },
+  push() { try { H.i++; history.pushState(H.snap(), ''); } catch (e) {} },
+  replace() { try { history.replaceState(H.snap(), ''); } catch (e) {} },
+  /* tətbiqin öz “geri” düymələri: tarixçədə əvvəlki qeyd varsa ora qayıt, yoxdursa birbaşa göstər */
+  back(fallback) { if (history.state && history.state.app && history.state.i > 0) { H.ok = true; history.back(); } else fallback(); }
+};
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
 /* ---------- tabs ---------- */
+function setTab(name) {
+  document.querySelectorAll('.tab').forEach(x => { const on = x.dataset.tab === name; x.classList.toggle('active', on); x.setAttribute('aria-selected', on); });
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === name));
+}
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
-  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === b.dataset.tab));
+  if (b.classList.contains('active')) return;
+  setTab(b.dataset.tab); H.push();
+  SFX.play('nav');
+  Stats.tab(b.dataset.tab);
   window.scrollTo(0, 0);
 }));
 
@@ -61,37 +94,42 @@ function bindSearch(input, onText) {
 }
 
 /* ---------- exam: setup ---------- */
-const S = { mode: 'practice', count: 40, filter: '', cat: null };
+const S = { mode: 'practice', filter: '', cat: null };
 let V = 'cats';           // cats | topics | quiz | result
 let Q = null;
 const exam = $('#exam');
 
 const allTopics = () => D.flatMap(c => c.topics.map(t => ({ c, t })));
 const qcount = t => Store.questions(t).length;
+const modeName = () => S.mode === 'exam' ? 'İmtahan rejimi' : 'Məşq rejimi';
 
 function setupFrame(inner) {
+  const isExam = S.mode === 'exam';
   exam.innerHTML = `
-  <div class="hero">
-    <div class="eyebrow">SeamanOG platforması</div>
-    <h1>İmtahan</h1>
-    <p class="sub">Bölməni seçin, fənni açın və ${DURATION / 60} dəqiqəlik imtahana başlayın.</p>
-    <label class="searchbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+  <div class="hero slim">
+    <label class="searchbox wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
     <input id="sq" type="search" autocomplete="off" placeholder="Fənn axtar" value="${esc(S.filter)}"></label>
   </div>
-  <div class="panel-opts card">
-    <div class="settings-grid">
-      <div class="choice-block"><div class="lbl">Rejim</div><div class="seg" id="sMode"><button data-v="practice" class="choice ${S.mode === 'practice' ? 'on' : ''}">Məşq</button><button data-v="exam" class="choice ${S.mode === 'exam' ? 'on' : ''}">İmtahan</button></div></div>
-      <div class="choice-block"><div class="lbl">Sual sayı</div><div class="seg count-seg" id="sCount">${[20, 40, 60, 0].map(n => `<button data-v="${n}" class="choice ${S.count === n ? 'on' : ''}">${n || 'Hamısı'}</button>`).join('')}</div></div>
-    </div>
+  <div class="mode-grid" role="radiogroup" aria-label="Rejim seçimi">
+    <button class="mode-card ${!isExam ? 'on' : ''}" data-mode="practice" role="radio" aria-checked="${!isExam}">
+      <span class="mode-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></span>
+      <span class="mode-t">Məşq</span>
+    </button>
+    <button class="mode-card ${isExam ? 'on' : ''}" data-mode="exam" role="radio" aria-checked="${isExam}">
+      <span class="mode-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg></span>
+      <span class="mode-t">İmtahan</span>
+    </button>
   </div>
   <div id="body">${inner}</div>`;
-  $('#sMode').onclick = e => { const b = e.target.closest('button'); if (b) { S.mode = b.dataset.v; renderSetup(); } };
-  $('#sCount').onclick = e => { const b = e.target.closest('button'); if (b) { S.count = +b.dataset.v; renderSetup(); } };
+  exam.querySelectorAll('.mode-card').forEach(b => b.onclick = () => {
+    if (S.mode === b.dataset.mode) return;
+    S.mode = b.dataset.mode; SFX.play('select'); renderSetup();
+  });
   bindSearch($('#sq'), v => { S.filter = v; refreshBody(); });
 }
 
-function topicCard(c, t, extra) {
-  return `<button class="topic" data-c="${c.id}" data-t="${t.id}"><span class="t">${esc(nice(t.name))}</span><span class="m"><span class="pill">${qcount(t)} sual</span>${extra || ''}<svg class="go" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>`;
+function topicCard(c, t) {
+  return `<button class="topic reveal" data-c="${c.id}" data-t="${t.id}"><span class="t">${esc(nice(t.name))}</span><span class="enter">Daxil ol</span></button>`;
 }
 
 function bodyHTML() {
@@ -101,58 +139,128 @@ function bodyHTML() {
     D.forEach(c => {
       const ts = c.topics.filter(t => norm(nice(t.name)).includes(f));
       if (!ts.length) return;
-      h += `<h2>${esc(CAT[c.id].title)}${Store.sectionActive(c.id) ? '' : ' <span class="badge off">Yenilənir</span>'}</h2><div class="grid">${ts.map(t => topicCard(c, t)).join('')}</div>`;
+      h += `<h2>${esc(CAT[c.id].title)}${Store.loading || Store.sectionActive(c.id) ? '' : ' <span class="badge off">Yenilənir</span>'}</h2><div class="grid">${ts.map(t => topicCard(c, t)).join('')}</div>`;
     });
     return h || '<p class="empty">Axtarışa uyğun fənn tapılmadı.</p>';
   }
   if (V === 'topics' && S.cat) {
     const c = D.find(x => x.id === S.cat);
     let h = `<div class="crumb"><button class="btn" id="back">Bölmələr</button><span class="crumb-t">${esc(CAT[c.id].title)}</span></div>`;
+    if (Store.loading) return h + `<div class="notice"><b>${esc(CAT[c.id].title)}</b><p>Bölmənin vəziyyəti yoxlanılır…</p></div>`;
     if (!Store.sectionActive(c.id)) return h + `<div class="notice"><b>${esc(CAT[c.id].title)}</b><p>${esc(MSG)}</p></div>`;
     h += `<div class="grid">${c.topics.map(t => topicCard(c, t)).join('')}</div>`;
     return h;
   }
   return `<div class="cat-grid">${D.map(c => {
-    const on = Store.sectionActive(c.id), tn = c.topics.reduce((n, t) => n + qcount(t), 0);
-    return `<button class="cat ${on ? '' : 'off'}" data-c="${c.id}"><span class="cat-ic">${ICON[c.id]}</span><span class="cat-t">${esc(CAT[c.id].title)}</span><span class="cat-d">${esc(CAT[c.id].desc)}</span>
-      <span class="cat-m"><span>${c.topics.length} fənn</span><span>${tn.toLocaleString('az')} sual</span></span><span class="badge ${on ? 'on' : 'off'}">${on ? 'Aktiv' : 'Yenilənir'}</span></button>`;
+    const wt = Store.loading, on = wt || Store.sectionActive(c.id), tn = c.topics.reduce((n, t) => n + qcount(t), 0);
+    return `<button class="cat reveal ${on ? '' : 'off'}${wt ? ' wait' : ''}" data-c="${c.id}"><span class="cat-ic">${ICON[c.id]}</span><span class="cat-t">${esc(CAT[c.id].title)}</span><span class="cat-d">${esc(CAT[c.id].desc)}</span>
+      <span class="cat-m"><span>${c.topics.length} fənn</span><span>${tn.toLocaleString('az')} sual</span></span><span class="badge ${wt ? 'wait' : on ? 'on' : 'off'}">${wt ? 'Yoxlanılır' : on ? 'Aktiv' : 'Yenilənir'}</span></button>`;
   }).join('')}</div>`;
 }
 
 function bindBody() {
-  const back = $('#back'); if (back) back.onclick = () => { V = 'cats'; S.cat = null; refreshBody(); };
+  const back = $('#back'); if (back) back.onclick = () => { SFX.play('nav'); H.back(() => { V = 'cats'; S.cat = null; refreshBody(); }); };
   exam.querySelectorAll('.cat').forEach(b => b.onclick = () => {
     const id = b.dataset.c;
-    if (!Store.sectionActive(id)) { modal(CAT[id].title, MSG); return; }
-    V = 'topics'; S.cat = id; refreshBody(); window.scrollTo(0, 0);
+    if (!gate(id)) return;
+    V = 'topics'; S.cat = id; H.push(); SFX.play('open'); Stats.page('Bölmə: ' + CAT[id].title); refreshBody(); window.scrollTo(0, 0);
   });
   exam.querySelectorAll('.topic').forEach(b => b.onclick = () => {
     const c = D.find(x => x.id === b.dataset.c);
-    if (!Store.sectionActive(c.id)) { modal(CAT[c.id].title, MSG); return; }
-    const t = c.topics.find(x => x.id === b.dataset.t); begin(c.id, nice(t.name), Store.questions(t));
+    if (!gate(c.id)) return;
+    const t = c.topics.find(x => x.id === b.dataset.t);
+    begin(c.id, nice(t.name), Store.questions(t), { mode: S.mode, tid: t.id, tname: nice(t.name) });
   });
+  if (window.FXObserve) window.FXObserve(exam);
 }
 
 function refreshBody() { const b = $('#body'); if (!b) return; b.innerHTML = bodyHTML(); bindBody(); }
-function renderSetup() { stopTimer(); Q = null; if (V === 'quiz' || V === 'result') V = S.cat ? 'topics' : 'cats'; setupFrame(bodyHTML()); bindBody(); }
+function renderSetup() { Stats.page(S.cat ? 'Bölmə: ' + CAT[S.cat].title : 'İmtahan bölməsi'); stopTimer(); Q = null; if (V === 'quiz' || V === 'result') V = S.cat ? 'topics' : 'cats'; setupFrame(bodyHTML()); bindBody(); }
 
-/* ---------- exam: start ---------- */
+/* ---------- İmtahan elementlərinin hazırlanması (PDF-dən gələn real variantlar və açıq suallar) ----------
+   Heç bir süni/yeni variant yaradılmır; variantlar shuffle olunanda onlara aid oi şəkilləri və düzgün cavab
+   işarəsi (c) həmin variantın öz obyekti daxilində olduğundan birlikdə qarışır. */
 const FIXED = /D[üu]zg[üu]n cavab|yuxar[ıi]dak[ıi]|hamısı|heç biri|bütün|\b[A-F]\s*(və|,|-)\s*[A-F]\b/i;
-function prep(q) {
-  let o = q.o.map((t, i) => ({ t, c: i === q.a }));
+const imgsOf = q => {
+  if (!q) return [];
+  const v = q.img;
+  if (Array.isArray(v)) return v.filter(x => typeof x === 'string' && x);
+  return (typeof v === 'string' && v) ? [v] : [];
+};
+const oisOf = (q, n) => {
+  const src = (q && Array.isArray(q.oi)) ? q.oi : [];
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(typeof src[i] === 'string' ? src[i] : '');
+  return out;
+};
+
+function prep(q, pool, catId, examMode) {
+  const kind = q.kind === 'dc' ? 'dc' : 'mcq';
+  const img = imgsOf(q);
+  if (kind === 'dc') {
+    return { id: q.id, kind: 'dc', q: String(q.q || ''), img, o: [], a: -1, answer: typeof q.answer === 'string' ? q.answer : '',
+      typed: '', revealed: false, okSelf: null, pick: null };
+  }
+  const rawO = Array.isArray(q.o) ? q.o : [];
+  const oi = oisOf(q, rawO.length);
+  let o = rawO.map((t, i) => ({ t: String(t == null ? '' : t), im: oi[i] || '', c: q.a !== -1 && i === q.a }));
   if (!o.some(x => FIXED.test(x.t))) o = shuffle(o);
-  return { id: q.id, q: q.q, img: q.img || [], o, pick: null };
+  const a = o.findIndex(x => x.c);
+  return { id: q.id, kind: 'mcq', q: String(q.q || ''), img, o, a: (typeof a === 'number' ? a : -1), answer: '',
+    typed: '', revealed: false, okSelf: null, pick: null };
 }
 
-async function begin(cat, title, pool, reuse) {
-  if (!pool.length) { toast('Bu fənn üzrə aktiv sual yoxdur.'); return; }
-  let qs = reuse ? pool : shuffle(pool);
-  if (!reuse && S.count && qs.length > S.count) qs = qs.slice(0, S.count);
-  const items = reuse ? qs.map(x => ({ ...x, pick: null })) : qs.map(prep);
-  const info = { cat, title, count: items.length, mode: S.mode === 'practice' ? 'Məşq rejimi' : 'İmtahan rejimi' };
-  await playIntro(info);
-  Q = { cat, title, mode: S.mode, items, i: 0, pool, start: Date.now(), deadline: Date.now() + DURATION * 1000, timer: null };
-  V = 'quiz';
+function resetForRun(x) {
+  const isD = x.kind === 'dc';
+  return {
+    id: x.id, kind: isD ? 'dc' : 'mcq', q: String(x.q || ''), img: Array.isArray(x.img) ? x.img.slice() : imgsOf(x),
+    answer: typeof x.answer === 'string' ? x.answer : '',
+    o: isD ? [] : (x.o || []).map(o => ({ t: o.t, im: o.im || '', c: !!o.c })),
+    a: isD ? -1 : (typeof x.a === 'number' ? x.a : -1),
+    typed: '', revealed: false, okSelf: null, pick: null
+  };
+}
+
+/* ---------- exam: start ---------- */
+let starting = false;
+async function begin(cat, title, pool, opts) {
+  opts = opts || {};
+  if (starting) return;
+  if (!gate(cat)) return;
+  const mode = opts.mode || S.mode;
+  if (!pool.length && !opts.fixedItems) { toast('Bu fənn üzrə aktiv sual yoxdur.'); SFX.play('error'); return; }
+  starting = true;
+  let items;
+  if (opts.fixedItems) {
+    items = opts.fixedItems.map(x => resetForRun(x));
+  } else if (mode === 'exam') {
+    /* İmtahan: random 20 sual */
+    items = shuffle(pool).slice(0, EXAM_COUNT).map(q => prep(q, pool, cat, true));
+  } else {
+    /* Məşq: fənnin bütün sualları */
+    items = shuffle(pool).map(q => prep(q, pool, cat, false));
+  }
+  const info = {
+    cat, title, count: items.length, mode,
+    chips: mode === 'exam'
+      ? [`${EXAM_SECONDS / 60} dəqiqə`, `${items.length} sual`, 'İmtahan rejimi']
+      : ['Bütün suallar', 'Vaxt limiti yoxdur', 'Məşq rejimi']
+  };
+  SFX.play('open');
+  try { await playIntro(info); } finally { starting = false; }
+  /* Giriş animasiyası zamanı admin bölməni bağlaya bilər — yenidən yoxla */
+  if (!Store.sectionActive(cat)) { renderSetup(); gate(cat); return; }
+  Q = {
+    cat, title, mode, items, i: 0, pool,
+    tid: opts.tid || null, tname: opts.tname || title, baseTitle: opts.baseTitle || title,
+    start: Date.now(),
+    deadline: mode === 'exam' ? Date.now() + EXAM_SECONDS * 1000 : null,
+    timer: null, lastTickSec: -1
+  };
+  V = 'quiz'; H.push();
+  /* Statistika: məşq/imtahan HƏQİQƏTƏN başladı (hər başlanğıc — o cümlədən təkrar — bir dəfə) */
+  if (Q.tid) Stats.start(cat, Q.tid, Q.tname, mode);
+  Stats.page((mode === 'exam' ? 'İmtahan: ' : 'Məşq: ') + title);
   startTimer(); renderQ(); window.scrollTo(0, 0);
 }
 
@@ -181,7 +289,7 @@ function playIntro(info) {
       <div class="ov-in">${COMPASS}
         <div class="ov-cat">${esc(CAT[info.cat].title)}</div>
         <h2 class="ov-title">${words}</h2><div class="ov-line"></div>
-        <div class="ov-chips"><span>${DURATION / 60} dəqiqə</span><span>${info.count} sual</span><span>${esc(info.mode)}</span></div>
+        <div class="ov-chips">${info.chips.map(c => `<span>${esc(c)}</span>`).join('')}</div>
         <div class="ov-count"><svg viewBox="0 0 80 80" class="cring"><circle cx="40" cy="40" r="34"/></svg><b id="cn"></b></div>
         <div class="ov-go" id="go">Hazırlaşın</div></div></div>`);
     let skipped = false;
@@ -192,6 +300,7 @@ function playIntro(info) {
       if (skipped) break;
       const cn = $('#cn'); cn.textContent = n; cn.classList.remove('pop'); void cn.offsetWidth; cn.classList.add('pop');
       $('.cring', ov).classList.remove('tick'); void ov.offsetWidth; $('.cring', ov).classList.add('tick');
+      SFX.play('tick');
       await step(750);
     }
     if (!skipped) { $('#cn').textContent = ''; $('#go').textContent = 'Uğurlar'; $('#go').classList.add('show'); await step(650); }
@@ -206,58 +315,139 @@ async function playFinish(title) {
   await wait(1900); await overlayClose();
 }
 
-/* ---------- timer ---------- */
+/* ---------- timer ----------
+   İmtahan: 20 dəqiqə geri sayım, vaxt bitəndə avtomatik bitir.
+   Məşq: vaxt limiti yoxdur, keçən vaxt irəli sayılır. */
 function stopTimer() { if (Q && Q.timer) { clearInterval(Q.timer); Q.timer = null; } }
 function startTimer() { stopTimer(); Q.timer = setInterval(tick, 500); tick(); }
 function tick() {
   if (!Q || V !== 'quiz') return;
-  const left = Math.ceil((Q.deadline - Date.now()) / 1000);
   const el = $('#tm');
-  if (el) { el.textContent = mmss(left); const b = el.closest('.timer'); b.classList.toggle('warn', left <= 600 && left > 300); b.classList.toggle('crit', left <= 300); }
-  if (left <= 0) { stopTimer(); toast('Vaxt bitdi. İmtahan avtomatik tamamlandı.'); finish(); }
+  if (Q.mode === 'exam') {
+    const left = Math.ceil((Q.deadline - Date.now()) / 1000);
+    if (el) {
+      el.textContent = mmss(left);
+      const b = el.closest('.timer');
+      b.classList.toggle('warn', left <= 600 && left > 300);
+      b.classList.toggle('crit', left <= 300);
+    }
+    if (left <= 10 && left > 0 && left !== Q.lastTickSec) { Q.lastTickSec = left; SFX.play('tick'); }
+    if (left <= 0) { stopTimer(); SFX.play('error'); toast('Vaxt bitdi. İmtahan avtomatik tamamlandı.'); finish(); }
+  } else if (el) {
+    el.textContent = mmss((Date.now() - Q.start) / 1000);
+  }
 }
 
-/* ---------- exam: quiz ---------- */
+/* ---------- exam: quiz (variantlı MCQ, a:-1 MCQ və açıq cavablı kind:'dc' sualları) ---------- */
+const isDC = it => it.kind === 'dc';
+function isDone(it) {
+  if (isDC(it)) return it.okSelf !== null && it.okSelf !== undefined;
+  return it.pick !== null;
+}
+function statusOf(it) {
+  if (isDC(it)) {
+    if (it.okSelf === true) return 'ok';
+    if (it.okSelf === false) return 'bad';
+    return 'skip';
+  }
+  if (it.a === -1) return it.pick === null ? 'skip' : 'na';
+  if (it.pick === null) return 'skip';
+  return (it.o[it.pick] && it.o[it.pick].c) ? 'ok' : 'bad';
+}
+function scoreStats() {
+  const n = Q.items.length;
+  let ok = 0, bad = 0, skip = 0, na = 0;
+  Q.items.forEach(x => { const st = statusOf(x); if (st === 'ok') ok++; else if (st === 'bad') bad++; else if (st === 'na') na++; else skip++; });
+  const pct = n ? Math.round(ok / n * 100) : 0;
+  return { n, ok, bad, skip, na, pct };
+}
+
+function optInnerHtml(t, im, imCls) {
+  const txt = t ? `<span class="ot-tx">${esc(t)}</span>` : '';
+  const pic = im ? `<img class="${imCls}" src="${enc(im)}" alt="Variant şəkli" loading="lazy">` : '';
+  return (txt + pic) || '<span class="ot-tx"></span>';
+}
+
 function renderQ() {
   const it = Q.items[Q.i], n = Q.items.length, prac = Q.mode === 'practice';
-  const locked = prac && it.pick !== null;
-  const answered = Q.items.filter(x => x.pick !== null).length;
-  const left = Math.max(0, Math.ceil((Q.deadline - Date.now()) / 1000));
+  const dc = isDC(it);
+  const locked = !dc && prac && it.a !== -1 && it.pick !== null;
+  const answered = Q.items.filter(isDone).length;
+  const timeVal = prac ? mmss((Date.now() - Q.start) / 1000) : mmss(Math.max(0, (Q.deadline - Date.now()) / 1000));
+  const timeLbl = prac ? 'Keçən vaxt' : 'Qalan vaxt';
   const y = window.scrollY;
   const legend = prac
-    ? `<span><i class="lg cur"></i>Cari</span><span><i class="lg ok"></i>Düzgün</span><span><i class="lg bad"></i>Yanlış</span><span><i class="lg"></i>Cavabsız</span>`
-    : `<span><i class="lg cur"></i>Cari</span><span><i class="lg done"></i>Cavablanıb</span><span><i class="lg"></i>Cavabsız</span>`;
-  let h = `<div class="qbar"><button class="btn sm" id="qx" aria-label="Çıxış">&larr; Çıxış</button><div class="qtitle">${esc(Q.title)}</div>
-    <div class="timer ${left <= 300 ? 'crit' : left <= 600 ? 'warn' : ''}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg><span id="tm">${mmss(left)}</span></div></div>
+    ? `<span><i class="lg cur"></i>Cari</span><span><i class="lg ok"></i>Düzgün</span><span><i class="lg bad"></i>Yanlış</span><span><i class="lg done"></i>Cavablandı</span><span><i class="lg"></i>Cavabsız</span>`
+    : `<span><i class="lg cur"></i>Cari</span><span><i class="lg done"></i>Cavablandı</span><span><i class="lg"></i>Cavabsız</span>`;
+  let h = `<div class="qbar"><button class="btn sm" id="qx" aria-label="Çıxış">Çıxış</button><div class="qtitle">${esc(Q.title)}</div>
+    <div class="timer" title="${timeLbl}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg><span id="tm">${timeVal}</span></div></div>
   <div class="card qcard"><div class="qhead"><span class="qno">Sual <b>${Q.i + 1}</b> / ${n}</span><span class="qans">Cavablanıb: <b>${answered}</b> / ${n}</span></div>
   <div class="bar"><i style="width:${(Q.i + 1) / n * 100}%"></i></div>
   <p class="qtext">${esc(it.q)}</p>`;
   if (it.img.length) h += `<div class="qimgs">${it.img.map(s => `<img src="${enc(s)}" alt="Sual şəkli" loading="lazy">`).join('')}</div>`;
-  h += `<div class="opts">` + it.o.map((o, k) => {
-    let cls = 'opt';
-    if (locked) { if (o.c) cls += ' ok'; else if (it.pick === k) cls += ' bad'; } else if (it.pick === k) cls += ' sel';
-    return `<button class="${cls}" data-k="${k}" ${locked ? 'disabled' : ''}><span class="k">${L[k]}</span><span class="ot">${esc(o.t)}</span></button>`;
-  }).join('') + `</div>
-  <div class="nav"><button class="btn" id="pv" ${Q.i === 0 ? 'disabled' : ''}>&larr; Əvvəlki</button>
-  ${Q.i < n - 1 ? `<button class="btn pri" id="nx">Növbəti &rarr;</button>` : `<button class="btn pri" id="fin">İmtahanı bitir</button>`}</div></div>
+
+  if (dc) {
+    h += `<div class="dc-wrap">
+      <label class="dc-lbl" for="dcIn">Cavabınız (istəyə bağlı):</label>
+      <textarea id="dcIn" class="dc-in" rows="2" placeholder="Cavabı buraya yazın…">${esc(it.typed || '')}</textarea>
+      <div class="dc-btns"><button class="btn ${it.revealed ? '' : 'pri'}" id="dcReveal">${it.revealed ? 'Cavabı gizlət' : 'Düzgün cavabı göstər'}</button></div>`;
+    if (it.revealed) {
+      const hasAns = !!it.answer;
+      h += `<div class="dc-ans">
+        <div class="dc-ans-k">Düzgün cavab:</div>
+        <div class="dc-ans-v">${hasAns ? esc(it.answer) : '<span class="dc-muted">Bu sual üçün hazır cavab mətni mənbədə qeyd olunmayıb — özünüzü qiymətləndirə bilərsiniz.</span>'}</div>
+      </div>
+      <div class="dc-grade"><span>Özünüzü qiymətləndirin:</span><button class="btn ${it.okSelf === true ? 'dc-ok-on' : ''}" data-dc="1">Bildim</button><button class="btn ${it.okSelf === false ? 'dc-bad-on' : ''}" data-dc="0">Bilmədim</button></div>`;
+    }
+    h += `</div>`;
+  } else {
+    h += `<div class="opts">` + it.o.map((o, k) => {
+      let cls = 'opt';
+      if (locked) { if (o.c) cls += ' ok'; else if (it.pick === k) cls += ' bad'; }
+      else if (it.pick === k) cls += ' sel';
+      const hasIm = !!o.im;
+      return `<button class="${cls}" data-k="${k}" ${locked ? 'disabled' : ''}><span class="k">${optL(k)}</span><span class="ot${hasIm ? ' has-im' : ''}">${optInnerHtml(o.t, o.im, 'opt-im')}</span></button>`;
+    }).join('') + `</div>`;
+    if (it.a === -1) h += `<p class="note dc-note">Bu sualın düzgün variantı mənbə PDF-də mavi ilə işarələnməyib — seçdiyiniz variant yadda saxlanılır.</p>`;
+  }
+
+  h += `<div class="nav"><button class="btn" id="pv" ${Q.i === 0 ? 'disabled' : ''}>Əvvəlki</button>
+  ${Q.i < n - 1 ? `<button class="btn pri" id="nx">Növbəti</button>` : `<button class="btn pri" id="fin">İmtahanı bitir</button>`}</div></div>
   <section class="card qnav" aria-label="Sual naviqasiyası">
     <div class="qnav-h"><div class="qnav-t"><h3>Suallar</h3><span class="qnav-c">${answered} / ${n}</span></div><div class="legend">${legend}</div></div>
     <div class="pal">` + Q.items.map((x, k) => {
-    let c = ''; if (x.pick !== null) c = prac ? (x.o[x.pick].c ? 'ok' : 'bad') : 'done';
+    let c = '';
+    if (isDC(x)) {
+      if (x.okSelf === true && prac) c = 'ok';
+      else if (x.okSelf === false && prac) c = 'bad';
+      else if (x.okSelf !== null && x.okSelf !== undefined) c = 'done';
+    } else if (x.pick !== null) {
+      c = (prac && x.a !== -1) ? (x.o[x.pick] && x.o[x.pick].c ? 'ok' : 'bad') : 'done';
+    }
     return `<button class="${c} ${k === Q.i ? 'cur' : ''}" data-j="${k}" aria-label="Sual ${k + 1}" ${k === Q.i ? 'aria-current="true"' : ''}>${k + 1}</button>`;
   }).join('') + `</div>
     ${Q.i < n - 1 || answered < n ? `<div class="qnav-f"><button class="btn sm" id="fin2">İmtahanı bitir</button></div>` : ''}
   </section>`;
   exam.innerHTML = h;
   window.scrollTo(0, y);
-  $('#qx').onclick = () => { if (!answered || confirm('İmtahan dayandırılsın? Nəticələr itəcək.')) renderSetup(); };
-  exam.querySelectorAll('.opt').forEach(b => b.onclick = () => pick(+b.dataset.k));
-  exam.querySelectorAll('.pal button').forEach(b => b.onclick = () => { Q.i = +b.dataset.j; renderQ(); window.scrollTo(0, 0); });
-  $('#pv').onclick = () => { Q.i--; renderQ(); window.scrollTo(0, 0); };
+  const ta = $('#dcIn', exam);
+  if (ta) ta.addEventListener('input', () => { it.typed = ta.value; });
+  const rev = $('#dcReveal', exam);
+  if (rev) rev.onclick = () => { it.typed = ta ? ta.value : it.typed; it.revealed = !it.revealed; SFX.play('nav'); renderQ(); };
+  exam.querySelectorAll('[data-dc]').forEach(b => b.onclick = () => {
+    it.typed = ta ? ta.value : it.typed;
+    it.okSelf = b.dataset.dc === '1'; it.revealed = true;
+    SFX.play(prac ? (it.okSelf ? 'correct' : 'wrong') : 'select');
+    renderQ();
+  });
+  $('#qx').onclick = () => { if (!answered || confirm('İmtahan dayandırılsın? Nəticələr itəcək.')) { SFX.play('nav'); H.back(renderSetup); } };
+  exam.querySelectorAll('.opt').forEach(b => b.onclick = () => pick(+b.dataset.k, b));
+  exam.querySelectorAll('.pal button').forEach(b => b.onclick = () => { Q.i = +b.dataset.j; SFX.play('nav'); renderQ(); window.scrollTo(0, 0); });
+  $('#pv').onclick = () => { Q.i--; SFX.play('nav'); renderQ(); window.scrollTo(0, 0); };
   const nx = $('#nx');
-  if (nx) nx.onclick = () => { Q.i++; renderQ(); window.scrollTo(0, 0); };
+  if (nx) nx.onclick = () => { Q.i++; SFX.play('nav'); renderQ(); window.scrollTo(0, 0); };
   const tryFinish = () => {
-    const miss = n - Q.items.filter(x => x.pick !== null).length;
+    const miss = n - Q.items.filter(isDone).length;
     if (miss && !confirm(`${miss} sual cavablandırılmayıb. İmtahan bitirilsin?`)) return;
     finish();
   };
@@ -266,18 +456,33 @@ function renderQ() {
   if (fin2) fin2.onclick = tryFinish;
 }
 
-function pick(k) {
+function pick(k, btn) {
   const it = Q.items[Q.i];
-  if (Q.mode === 'practice' && it.pick !== null) return;
-  it.pick = k; renderQ();
+  if (!it || isDC(it) || !it.o || !it.o[k]) return;
+  if (Q.mode === 'practice' && it.a !== -1 && it.pick !== null) return;
+  it.pick = k;
+  if (Q.mode === 'practice' && it.a !== -1) {
+    const ok = it.o[k].c;
+    SFX.play(ok ? 'correct' : 'wrong');
+    SFX.vibrate(ok ? [30] : [60, 40, 60]);
+    if (ok && btn && window.FX) {
+      const r = btn.getBoundingClientRect();
+      FX.burst(r.left + r.width / 2, r.top + r.height / 2, 26, FX.okColors ? FX.okColors() : undefined);
+    }
+  } else {
+    SFX.play('select');
+  }
+  renderQ();
 }
 
 /* ---------- exam: result ---------- */
 async function finish() {
   if (!Q || V === 'result') return;
   stopTimer();
-  Q.elapsed = Math.min(DURATION, Math.round((Date.now() - Q.start) / 1000));
-  V = 'result';
+  Q.elapsed = Math.round((Date.now() - Q.start) / 1000);
+  V = 'result'; H.replace();
+  Stats.finish(Q.mode, scoreStats().pct, Q.cat, Q.tid, Q.tname);
+  Stats.page('Nəticə: ' + Q.title);
   await playFinish(Q.title);
   renderResult('all');
 }
@@ -298,65 +503,80 @@ function countUp(el, to, ms) {
 
 function renderResult(filter) {
   const n = Q.items.length;
-  const st = x => x.pick === null ? 'skip' : (x.o[x.pick].c ? 'ok' : 'bad');
-  const ok = Q.items.filter(x => st(x) === 'ok').length, skip = Q.items.filter(x => st(x) === 'skip').length, bad = n - ok - skip;
-  const pct = Math.round(ok / n * 100), [vt, vs] = verdict(pct);
+  const { ok, bad, skip, na, pct } = scoreStats();
+  const [vt, vs] = verdict(pct);
   const C = 2 * Math.PI * 52;
-  const wrongPool = Q.items.filter(x => st(x) !== 'ok');
-  const list = Q.items.map((x, i) => ({ x, i, s: st(x) })).filter(r => filter === 'all' || r.s === filter);
-  const lbl = { ok: 'Düzgün', bad: 'Yanlış', skip: 'Cavabsız' };
+  const wrongPool = Q.items.filter(x => { const s = statusOf(x); return s === 'bad' || s === 'skip'; });
+  const list = Q.items.map((x, i) => ({ x, i, s: statusOf(x) })).filter(r => filter === 'all' || r.s === filter);
+  const lbl = { ok: 'Düzgün', bad: 'Yanlış', skip: 'Cavabsız', na: 'Cavab naməlum' };
+  const modeLine = Q.mode === 'exam'
+    ? `İmtahan rejimi · ${n} random sual · limit ${mmss(EXAM_SECONDS)}`
+    : `Məşq rejimi · bütün suallar (${n})`;
+  const filterBtns = [['all', 'Hamısı', n], ['ok', 'Düzgün', ok], ['bad', 'Yanlış', bad], ['skip', 'Cavabsız', skip]];
+  if (na > 0) filterBtns.push(['na', 'Cavab naməlum', na]);
   exam.innerHTML = `
   <div class="res">
     <div class="res-hero card">
       <div class="res-sub">${esc(CAT[Q.cat].title)}</div>
       <h1 class="res-title">${esc(Q.title)}</h1>
+      <div class="res-mode">${esc(modeLine)}</div>
       <div class="res-main">
         <div class="ring"><svg viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="52"/><circle class="fg ${pct >= 75 ? 'good' : pct >= 50 ? 'mid' : 'low'}" cx="60" cy="60" r="52" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg>
           <div class="ring-n"><b id="pc">0</b><span>%</span></div></div>
         <div class="res-txt"><div class="verdict">${vt}</div><p>${vs}</p>
-          <div class="stack"><i class="s-ok" style="--w:${ok / n * 100}%"></i><i class="s-bad" style="--w:${bad / n * 100}%"></i><i class="s-skip" style="--w:${skip / n * 100}%"></i></div></div>
+          <div class="stack"><i class="s-ok" style="--w:${n ? ok / n * 100 : 0}%"></i><i class="s-bad" style="--w:${n ? bad / n * 100 : 0}%"></i><i class="s-skip" style="--w:${n ? skip / n * 100 : 0}%"></i></div></div>
       </div>
       <div class="kpis">
         <div class="kpi ok"><b>${ok}</b><span>Düzgün</span></div><div class="kpi bad"><b>${bad}</b><span>Yanlış</span></div>
-        <div class="kpi skip"><b>${skip}</b><span>Cavabsız</span></div><div class="kpi"><b>${mmss(Q.elapsed)}</b><span>Sərf olunan vaxt</span></div>
-        <div class="kpi"><b>${n}</b><span>Ümumi sual</span></div><div class="kpi"><b>${mmss(Math.round(Q.elapsed / n))}</b><span>Orta vaxt (sual)</span></div>
+        <div class="kpi skip"><b>${skip}</b><span>Cavabsız</span></div>${na > 0 ? `<div class="kpi na"><b>${na}</b><span>Cavab naməlum</span></div>` : ''}<div class="kpi"><b>${mmss(Q.elapsed)}</b><span>Sərf olunan vaxt</span></div>
+        <div class="kpi"><b>${n}</b><span>Ümumi sual</span></div><div class="kpi"><b>${mmss(Math.round(Q.elapsed / Math.max(1, n)))}</b><span>Orta vaxt (sual)</span></div>
       </div>
       <div class="row"><button class="btn pri" id="again">Yenidən başla</button>
         ${wrongPool.length ? `<button class="btn" id="retry">Səhvləri təkrar et (${wrongPool.length})</button>` : ''}<button class="btn" id="home">Fənnlərə qayıt</button></div>
     </div>
     <h2>Təfərrüatlar</h2>
-    <div class="seg" id="rf">${[['all', 'Hamısı', n], ['ok', 'Düzgün', ok], ['bad', 'Yanlış', bad], ['skip', 'Cavabsız', skip]].map(a => `<button data-v="${a[0]}" class="${filter === a[0] ? 'on' : ''}">${a[1]} (${a[2]})</button>`).join('')}</div>
+    <div class="seg" id="rf">${filterBtns.map(a => `<button data-v="${a[0]}" class="${filter === a[0] ? 'on' : ''}">${a[1]} (${a[2]})</button>`).join('')}</div>
     <div class="rev">${list.length ? list.map((r, idx) => `<div class="card rv ${r.s}" style="--d:${Math.min(idx, 12) * 50}ms">
       <div class="rv-h"><span class="rv-n">Sual ${r.i + 1}</span><span class="tag ${r.s}">${lbl[r.s]}</span></div>
       <div class="rv-q">${esc(r.x.q)}</div>
       ${r.x.img.length ? `<div class="qimgs">${r.x.img.map(s => `<img src="${enc(s)}" alt="" loading="lazy">`).join('')}</div>` : ''}
-      <ul class="rv-o">${r.x.o.map((o, k) => `<li class="${o.c ? 'right' : (r.x.pick === k ? 'wrong' : '')}"><span class="k">${L[k]}</span><span>${esc(o.t)}</span>${o.c ? '<em>Düzgün cavab</em>' : (r.x.pick === k ? '<em>Sizin cavab</em>' : '')}</li>`).join('')}</ul></div>`).join('') : '<p class="empty">Bu qrupda sual yoxdur.</p>'}</div>
+      ${isDC(r.x)
+        ? `<div class="rv-dc">${r.x.typed && r.x.typed.trim() ? `<div class="rv-dc-row"><b>Sizin cavabınız:</b> ${esc(r.x.typed)}</div>` : ''}<div class="rv-dc-row"><b>Düzgün cavab:</b> ${r.x.answer ? esc(r.x.answer) : '<span class="dc-muted">Mənbədə cavab mətni verilməyib.</span>'}</div></div>`
+        : `<ul class="rv-o">${r.x.o.map((o, k) => {
+            const cls = o.c ? 'right' : (r.x.pick === k ? (r.x.a === -1 ? 'na-pick' : 'wrong') : '');
+            const em = o.c ? '<em>Düzgün cavab</em>' : (r.x.pick === k ? '<em>Sizin cavab</em>' : '');
+            return `<li class="${cls}"><span class="k">${optL(k)}</span><span class="rv-ot${o.im ? ' has-im' : ''}">${optInnerHtml(o.t, o.im, 'rv-im')}</span>${em}</li>`;
+          }).join('')}</ul>${r.x.a === -1 ? '<p class="note dc-note">Bu sualın düzgün variantı mənbə PDF-də mavi ilə işarələnməyib.</p>' : ''}`}
+    </div>`).join('') : '<p class="empty">Bu qrupda sual yoxdur.</p>'}</div>
   </div>`;
   window.scrollTo(0, 0);
   if (filter === 'all') {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const fg = $('.ring .fg'); if (fg) fg.style.strokeDashoffset = C * (1 - pct / 100);
       countUp($('#pc'), pct, 1600);
+      SFX.result(pct, 1600);
       exam.querySelectorAll('.stack i').forEach(i => i.classList.add('go'));
     }));
+    if (pct >= 75) setTimeout(() => FX.confetti(), 500);
   } else {
     const fg = $('.ring .fg'); fg.style.transition = 'none'; fg.style.strokeDashoffset = C * (1 - pct / 100); $('#pc').textContent = pct;
     exam.querySelectorAll('.stack i').forEach(i => { i.style.transition = 'none'; i.classList.add('go'); });
     exam.querySelector('.res-hero').classList.add('static');
   }
-  $('#rf').onclick = e => { const b = e.target.closest('button'); if (b) { const y = window.scrollY; renderResult(b.dataset.v); window.scrollTo(0, y); } };
-  $('#again').onclick = () => begin(Q.cat, Q.title, Q.pool);
-  const r = $('#retry'); if (r) r.onclick = () => { const q = Q; begin(q.cat, q.title + ' · Səhvlər', wrongPool.map(x => ({ id: x.id, q: x.q, img: x.img, o: x.o.map(o => ({ ...o })) })), true); };
-  $('#home').onclick = renderSetup;
+  $('#rf').onclick = e => { const b = e.target.closest('button'); if (b) { const y = window.scrollY; SFX.play('nav'); renderResult(b.dataset.v); window.scrollTo(0, y); } };
+  $('#again').onclick = () => begin(Q.cat, Q.baseTitle, Q.pool, { mode: Q.mode, tid: Q.tid, tname: Q.tname });
+  const r = $('#retry'); if (r) r.onclick = () => { const q = Q; begin(q.cat, q.baseTitle + ' · Səhvlər', q.pool, { baseTitle: q.baseTitle, mode: q.mode, tid: q.tid, tname: q.tname, fixedItems: wrongPool.map(x => resetForRun(x)) }); };
+  $('#home').onclick = () => { SFX.play('nav'); H.back(renderSetup); };
 }
 
 document.addEventListener('keydown', e => {
   if (V !== 'quiz' || !Q || !$('#exam').classList.contains('active') || !$('.qtext')) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-  const k = '1234'.indexOf(e.key);
-  if (k >= 0 && k < Q.items[Q.i].o.length) pick(k);
-  else if (e.key === 'ArrowRight' && Q.i < Q.items.length - 1) { Q.i++; renderQ(); }
-  else if (e.key === 'ArrowLeft' && Q.i > 0) { Q.i--; renderQ(); }
+  const it = Q.items[Q.i];
+  const k = '123456789'.indexOf(e.key);
+  if (it && !isDC(it) && k >= 0 && k < it.o.length) pick(k, exam.querySelectorAll('.opt')[k]);
+  else if (e.key === 'ArrowRight' && Q.i < Q.items.length - 1) { Q.i++; SFX.play('nav'); renderQ(); }
+  else if (e.key === 'ArrowLeft' && Q.i > 0) { Q.i--; SFX.play('nav'); renderQ(); }
 });
 
 /* ---------- materials ---------- */
@@ -377,10 +597,41 @@ function renderMat() {
   mat.innerHTML = `<div class="hero"><div class="eyebrow">PDF kitabxana</div><h1>Materiallar</h1><p class="sub">Sənədi açmaq üçün “Aç”, yadda saxlamaq üçün “Yüklə” düyməsini istifadə edin.</p>
   <label class="searchbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
   <input id="mq" type="search" autocomplete="off" placeholder="Sənəd axtar" value="${esc(mf)}"></label></div><div id="mbody">${matBody()}</div>`;
-  bindSearch($('#mq'), v => { mf = v; $('#mbody').innerHTML = matBody(); });
+  bindSearch($('#mq'), v => { mf = v; $('#mbody').innerHTML = matBody(); if (window.FXObserve) window.FXObserve(mat); });
 }
 
 /* ---------- live updates from admin ---------- */
 Store.subscribe(() => { if (V === 'cats' || V === 'topics') refreshBody(); });
+/* ---------- başlığın hündürlüyü (sticky sual paneli başlığın altında dayansın) ---------- */
+(function () {
+  const top = document.querySelector('.top'); if (!top) return;
+  const set = () => document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px');
+  set();
+  if ('ResizeObserver' in window) new ResizeObserver(set).observe(top); else window.addEventListener('resize', set);
+})();
 renderSetup(); renderMat();
+H.replace();
+if (window.Notice) window.Notice.init(Store);
+window.addEventListener('popstate', e => {
+  const st = e.state;
+  if (window.Admin && window.Admin.isOpen && window.Admin.isOpen()) { window.Admin.close(true); if (st && st.i != null) H.i = st.i; return; }
+  if (window.__admClosing) { window.__admClosing = false; if (st && st.i != null) H.i = st.i; return; }
+  if (!st || !st.app) { H.i = 0; H.replace(); return; }
+  /* Davam edən imtahandan geri çıxış: cavab verilibsə təsdiq istə */
+  if (V === 'quiz' && Q && !H.ok && Q.items.some(isDone)) {
+    if (!confirm('İmtahan dayandırılsın? Nəticələr itəcək.')) { history.pushState({ app: 1, i: ++H.i, v: 'quiz', cat: S.cat, tab: H.tab() }, ''); return; }
+  }
+  H.ok = false; H.i = st.i;
+  if (st.tab !== H.tab()) setTab(st.tab);
+  if (st.tab === 'exam') {
+    /* quiz/result halına qayıdış mümkün deyil (Q yoxdur) — bölmə siyahısına göstər */
+    S.cat = st.cat && D.some(c => c.id === st.cat) && Store.sectionActive(st.cat) ? st.cat : null;
+    V = S.cat ? 'topics' : 'cats';
+    if (st.v === 'quiz' || st.v === 'result') H.replace();
+    renderSetup();
+  }
+  window.scrollTo(0, 0);
+});
+/* Server cavabı gələn kimi siyahı yenilənsin (“Yoxlanılır” → real vəziyyət) */
+if (Store.loading) Store.ready.then(() => { if (V === 'cats' || V === 'topics') refreshBody(); });
 })();

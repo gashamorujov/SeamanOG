@@ -6,20 +6,84 @@
   const CATS = (window.EXAM && window.EXAM.categories) || [];
   const firebaseCfg = cfg.firebase;
   const REMOTE = !!(firebaseCfg && firebaseCfg.databaseURL && window.firebase && firebase.database);
+  const SOUND_PACKS = ['crystal', 'soft', 'digital', 'marine', 'arcade', 'aqua', 'harp', 'space'];
   let st = blank();
   let status = REMOTE ? 'connecting' : 'local';
+  /* Bölmələrin aktivliyi serverdən ilk cavab gələnə qədər MƏLUM DEYİL — o vaxta qədər heç bir girişə icazə verilmir */
+  let synced = !REMOTE;
   const subs = new Set();
-  function blank() { return { settings: {}, overrides: {}, hidden: {}, custom: {} }; }
+  function normSound(s) {
+    s = s || {}; const v = Number(s.vol);
+    return { pack: SOUND_PACKS.includes(s.pack) ? s.pack : 'crystal', vol: isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 80, ui: s.ui !== false, answer: s.answer !== false, tick: s.tick !== false, vibe: s.vibe !== false };
+  }
+  const NOTICE_KINDS = ['info', 'important', 'urgent'];
+  function normNotice(n) {
+    if (!n || typeof n !== 'object' || !n.id || (!n.title && !n.text)) return null;
+    return { id: String(n.id), kind: NOTICE_KINDS.includes(n.kind) ? n.kind : 'info', title: String(n.title || '').slice(0, 120), text: String(n.text || '').slice(0, 2000), ts: Number(n.ts) || 0 };
+  }
+  function blank() { return { settings: {}, overrides: {}, hidden: {}, custom: {}, sound: normSound(), notice: null }; }
   const arr = v => Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.keys(v).sort((a, b) => a - b).map(k => v[k]) : []);
+  const imgsArr = v => arr(v).map(x => String(x || '')).filter(Boolean);
+  const kindOf = q => (q && q.kind === 'dc') ? 'dc' : 'mcq';
+  function normA(a) { const n = (a === null || a === undefined || a === '') ? NaN : Number(a); return isFinite(n) ? Math.trunc(n) : -1; }
+  function padOis(oiSrc, o) {
+    const raw = arr(oiSrc);
+    return o.map((_, i) => String(raw[i] == null ? '' : raw[i]));
+  }
+  /* Təmiz, Firebase-ə yazıla bilən (undefined olmayan) qeyd yaradır */
+  function cleanRec(v, withHidden) {
+    v = v || {};
+    const kind = v.kind === 'dc' ? 'dc' : 'mcq';
+    const r = { q: String(v.q == null ? '' : v.q), kind, ts: Number(v.ts) || 0 };
+    if (kind === 'dc') {
+      r.o = []; r.a = -1;
+      r.answer = String(v.answer == null ? '' : v.answer);
+    } else {
+      r.o = arr(v.o).map(x => String(x == null ? '' : x));
+      r.a = normA(v.a);
+      if (v.oi !== undefined && v.oi !== null) r.oi = padOis(v.oi, r.o);
+    }
+    const im = imgsArr(v.img);
+    if (im.length) r.img = im;
+    if (withHidden) r.hidden = !!v.hidden;
+    return r;
+  }
+  /* Baza sualı üçün override tətbiq olunmuş variant (img sualın orijinal şəkli, oi isə variant şəkilləri ilə eynilərimisaz qorunur) */
+  function fromBase(q, ov) {
+    if (!ov) return q;
+    const kind = ov.kind ? ov.kind : kindOf(q);
+    if (kind === 'dc') {
+      return { id: q.id, q: ov.q, kind: 'dc', o: [], a: -1, answer: ov.answer != null ? ov.answer : (q.answer || ''), img: imgsArr(q.img) };
+    }
+    const o = Array.isArray(ov.o) ? ov.o.map(String) : (q.o || []).slice();
+    const res = { id: q.id, q: ov.q, kind: 'mcq', o, a: normA(ov.a), img: imgsArr(q.img) };
+    if (ov.oi || q.oi) res.oi = padOis(ov.oi || q.oi, o);
+    return res;
+  }
+  function fromCustom(id, c) {
+    const kind = c.kind === 'dc' ? 'dc' : 'mcq';
+    const base = { id, q: c.q, kind, img: imgsArr(c.img) };
+    if (kind === 'dc') { base.o = []; base.a = -1; base.answer = c.answer || ''; }
+    else { base.o = (c.o || []).map(String); base.a = normA(c.a); if (c.oi) base.oi = padOis(c.oi, base.o); }
+    return base;
+  }
+  function normAdminRow(e, topicId, edited, hidden, customFlag) {
+    const kind = e.kind === 'dc' ? 'dc' : 'mcq';
+    const r = { id: e.id, topicId, q: e.q, kind, o: (e.o || []).map(String), a: kind === 'dc' ? -1 : normA(e.a), answer: kind === 'dc' ? (e.answer || '') : (e.answer || ''), img: imgsArr(e.img), edited: !!edited, hidden: !!hidden, custom: !!customFlag };
+    if (kind === 'mcq' && e.oi) r.oi = padOis(e.oi, r.o);
+    return r;
+  }
   function normalize(raw) {
     raw = raw || {};
     const o = blank();
+    o.sound = normSound(raw.sound);
+    o.notice = normNotice(raw.notice);
     for (const [k, v] of Object.entries(raw.settings || {})) if (v && typeof v === 'object') o.settings[k] = { active: v.active !== false };
-    for (const [id, v] of Object.entries(raw.overrides || {})) if (v && typeof v.q === 'string') o.overrides[id] = { q: v.q, o: arr(v.o).map(String), a: Number(v.a), ts: v.ts || 0 };
+    for (const [id, v] of Object.entries(raw.overrides || {})) if (v && typeof v.q === 'string') o.overrides[id] = cleanRec(v, false);
     for (const [id, v] of Object.entries(raw.hidden || {})) if (v) o.hidden[id] = true;
     for (const [tid, m] of Object.entries(raw.custom || {})) {
       o.custom[tid] = {};
-      for (const [id, v] of Object.entries(m || {})) if (v && typeof v.q === 'string') o.custom[tid][id] = { q: v.q, o: arr(v.o).map(String), a: Number(v.a), hidden: !!v.hidden, ts: v.ts || 0 };
+      for (const [id, v] of Object.entries(m || {})) if (v && typeof v.q === 'string') o.custom[tid][id] = cleanRec(v, true);
     }
     return o;
   }
@@ -52,21 +116,24 @@
     const out = [];
     for (const q of topic.questions) {
       if (st.hidden[q.id]) continue;
-      const ov = st.overrides[q.id];
-      out.push(ov ? { id: q.id, q: ov.q, o: ov.o, a: ov.a, img: q.img || [] } : q);
+      const e = fromBase(q, st.overrides[q.id]);
+      out.push(e);
     }
     const cu = st.custom[topic.id] || {};
-    for (const id of Object.keys(cu)) { const c = cu[id]; if (!c.hidden) out.push({ id, q: c.q, o: c.o, a: c.a, img: [] }); }
+    for (const id of Object.keys(cu)) { const c = cu[id]; if (!c.hidden) out.push(fromCustom(id, c)); }
     return out;
   }
   function adminList(topic) {
     const out = [];
     for (const q of topic.questions) {
-      const ov = st.overrides[q.id];
-      out.push({ id: q.id, topicId: topic.id, q: ov ? ov.q : q.q, o: ov ? ov.o : q.o, a: ov ? ov.a : q.a, img: q.img || [], edited: !!ov, hidden: !!st.hidden[q.id], custom: false });
+      const e = fromBase(q, st.overrides[q.id]);
+      out.push(normAdminRow(e, topic.id, !!st.overrides[q.id], !!st.hidden[q.id], false));
     }
     const cu = st.custom[topic.id] || {};
-    for (const id of Object.keys(cu)) { const c = cu[id]; out.push({ id, topicId: topic.id, q: c.q, o: c.o, a: c.a, img: [], edited: false, hidden: !!c.hidden, custom: true }); }
+    for (const id of Object.keys(cu)) {
+      const e = fromCustom(id, cu[id]);
+      out.push(normAdminRow(e, topic.id, false, !!cu[id].hidden, true));
+    }
     return out;
   }
   function original(id) { for (const c of CATS) for (const t of c.topics) for (const q of t.questions) if (q.id === id) return q; return null; }
@@ -75,14 +142,28 @@
     get status() { return status; },
     get state() { return st; },
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
-    sectionActive(id) { return !(st.settings[id] && st.settings[id].active === false); },
+    get sound() { return st.sound; },
+    setSound(patch) { return mutate(['sound'], normSound(Object.assign({}, st.sound, patch))); },
+    get loading() { return !synced; },
+    sectionActive(id) { return synced && !(st.settings[id] && st.settings[id].active === false); },
+    get notice() { return st.notice; },
+    setNotice(d) { return mutate(['notice'], normNotice({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind: d.kind, title: d.title, text: d.text, ts: Date.now() })); },
+    clearNotice() { return mutate(['notice'], undefined); },
     setSection(id, active) { return mutate(['settings', id], { active: !!active }); },
     questions: effective, adminList, original,
-    saveQuestion(id, d) { return mutate(['overrides', id], { q: d.q, o: d.o, a: d.a, ts: Date.now() }); },
+    saveQuestion(id, d) {
+      d = d || {};
+      const baseQ = original(id);
+      const kind = d.kind || (baseQ ? kindOf(baseQ) : 'mcq');
+      const oiVal = kind === 'mcq' ? (d.oi !== undefined ? d.oi : (baseQ ? baseQ.oi : undefined)) : undefined;
+      const rec = cleanRec(Object.assign({}, d, { kind, o: kind === 'dc' ? [] : d.o, a: kind === 'dc' ? -1 : d.a, answer: kind === 'dc' ? (d.answer || '') : undefined, oi: oiVal }));
+      if (kind === 'dc') delete rec.oi; else if (oiVal === undefined) delete rec.oi;
+      return mutate(['overrides', id], rec);
+    },
     resetQuestion(id) { return mutate(['overrides', id], undefined); },
     setHidden(id, v) { return mutate(['hidden', id], v ? true : undefined); },
     newCustomId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); },
-    saveCustom(tid, id, d) { return mutate(['custom', tid, id], { q: d.q, o: d.o, a: d.a, hidden: !!d.hidden, ts: Date.now() }); },
+    saveCustom(tid, id, d) { d = d || {}; return mutate(['custom', tid, id], cleanRec(d, true)); },
     deleteCustom(tid, id) { return mutate(['custom', tid, id], undefined); },
     counts() { let edited = Object.keys(st.overrides).length, hidden = Object.keys(st.hidden).length, custom = 0; for (const m of Object.values(st.custom)) custom += Object.keys(m).length; return { edited, hidden, custom }; },
     exportJSON() { return JSON.stringify(st, null, 1); },
@@ -93,7 +174,10 @@
   if (REMOTE && rootRef) {
     api.ready = new Promise(resolve => {
       let first = true;
-      rootRef.on('value', snap => { st = normalize(snap.val()); status = 'online'; emit(); if (first) { first = false; resolve(); } }, error => { status = 'error'; console.error('Firebase Realtime Database:', error); emit(); if (first) { first = false; resolve(); } });
+      const done = () => { synced = true; if (first) { first = false; resolve(); } };
+      /* Şəbəkə yoxdursa sayt 10 saniyədən sonra yenə də açılsın (server cavabı gəlsə dərhal üzərinə yazılır) */
+      setTimeout(() => { if (!synced) { done(); emit(); } }, 10000);
+      rootRef.on('value', snap => { st = normalize(snap.val()); status = 'online'; done(); emit(); }, error => { status = 'error'; console.error('Firebase Realtime Database:', error); done(); emit(); });
     });
   } else {
     loadLocal(); api.ready = Promise.resolve();
