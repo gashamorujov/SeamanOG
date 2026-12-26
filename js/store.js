@@ -21,7 +21,7 @@
     if (!n || typeof n !== 'object' || !n.id || (!n.title && !n.text)) return null;
     return { id: String(n.id), kind: NOTICE_KINDS.includes(n.kind) ? n.kind : 'info', title: String(n.title || '').slice(0, 120), text: String(n.text || '').slice(0, 2000), ts: Number(n.ts) || 0 };
   }
-  function blank() { return { settings: {}, overrides: {}, hidden: {}, custom: {}, sound: normSound(), notice: null }; }
+  function blank() { return { settings: {}, overrides: {}, hidden: {}, custom: {}, sound: normSound(), notice: null, restart: null }; }
   const arr = v => Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.keys(v).sort((a, b) => a - b).map(k => v[k]) : []);
   const imgsArr = v => arr(v).map(x => String(x || '')).filter(Boolean);
   const kindOf = q => (q && q.kind === 'dc') ? 'dc' : 'mcq';
@@ -44,19 +44,22 @@
       if (v.oi !== undefined && v.oi !== null) r.oi = padOis(v.oi, r.o);
     }
     const im = imgsArr(v.img);
-    if (im.length) r.img = im;
+    if (im.length) r.img = im; else if (v.noImg) r.noImg = true;
     if (withHidden) r.hidden = !!v.hidden;
     return r;
   }
   /* Baza sualı üçün override tətbiq olunmuş variant (img sualın orijinal şəkli, oi isə variant şəkilləri ilə eynilərimisaz qorunur) */
+  const ovImg = (q, ov) => ov.img && ov.img.length ? imgsArr(ov.img) : ov.noImg ? [] : imgsArr(q.img);
+  /* mətn yenilənəndə əvvəl dəyişdirilmiş şəkil itməsin */
+  const keepImg = (id, d) => { const p = st.overrides[id]; return p && d.img === undefined ? Object.assign({}, d, { img: p.img, noImg: p.noImg }) : d; };
   function fromBase(q, ov) {
     if (!ov) return q;
     const kind = ov.kind ? ov.kind : kindOf(q);
     if (kind === 'dc') {
-      return { id: q.id, q: ov.q, kind: 'dc', o: [], a: -1, answer: ov.answer != null ? ov.answer : (q.answer || ''), img: imgsArr(q.img) };
+      return { id: q.id, q: ov.q, kind: 'dc', o: [], a: -1, answer: ov.answer != null ? ov.answer : (q.answer || ''), img: ovImg(q, ov) };
     }
     const o = Array.isArray(ov.o) ? ov.o.map(String) : (q.o || []).slice();
-    const res = { id: q.id, q: ov.q, kind: 'mcq', o, a: normA(ov.a), img: imgsArr(q.img) };
+    const res = { id: q.id, q: ov.q, kind: 'mcq', o, a: normA(ov.a), img: ovImg(q, ov) };
     if (ov.oi || q.oi) res.oi = padOis(ov.oi || q.oi, o);
     return res;
   }
@@ -78,6 +81,7 @@
     const o = blank();
     o.sound = normSound(raw.sound);
     o.notice = normNotice(raw.notice);
+    o.restart = raw.restart && raw.restart.id ? { id: String(raw.restart.id), ts: Number(raw.restart.ts) || 0 } : null;
     for (const [k, v] of Object.entries(raw.settings || {})) if (v && typeof v === 'object') o.settings[k] = { active: v.active !== false };
     for (const [id, v] of Object.entries(raw.overrides || {})) if (v && typeof v.q === 'string') o.overrides[id] = cleanRec(v, false);
     for (const [id, v] of Object.entries(raw.hidden || {})) if (v) o.hidden[id] = true;
@@ -147,12 +151,18 @@
     get loading() { return !synced; },
     sectionActive(id) { return synced && !(st.settings[id] && st.settings[id].active === false); },
     get notice() { return st.notice; },
+    get confirmed() { return !REMOTE || status === 'online'; },
+    restartAll() {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      try { sessionStorage.setItem('seamanog_restart', id); } catch (e) {}
+      return mutate(['restart'], { id, ts: Date.now() });
+    },
     setNotice(d) { return mutate(['notice'], normNotice({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind: d.kind, title: d.title, text: d.text, ts: Date.now() })); },
     clearNotice() { return mutate(['notice'], undefined); },
     setSection(id, active) { return mutate(['settings', id], { active: !!active }); },
     questions: effective, adminList, original,
     saveQuestion(id, d) {
-      d = d || {};
+      d = keepImg(id, d || {});
       const baseQ = original(id);
       const kind = d.kind || (baseQ ? kindOf(baseQ) : 'mcq');
       const oiVal = kind === 'mcq' ? (d.oi !== undefined ? d.oi : (baseQ ? baseQ.oi : undefined)) : undefined;
@@ -167,8 +177,18 @@
     deleteCustom(tid, id) { return mutate(['custom', tid, id], undefined); },
     counts() { let edited = Object.keys(st.overrides).length, hidden = Object.keys(st.hidden).length, custom = 0; for (const m of Object.values(st.custom)) custom += Object.keys(m).length; return { edited, hidden, custom }; },
     exportJSON() { return JSON.stringify(st, null, 1); },
-    async importJSON(raw) { const n = normalize(raw); st = n; emit(); if (!REMOTE || !rootRef) { saveLocal(); return; } try { await rootRef.set(n); } catch (e) { status = 'error'; emit(); throw new Error('Firebase-ə backup yazmaq alınmadı.'); } },
+    async importJSON(raw) { const n = normalize(raw); n.restart = st.restart; st = n; emit(); if (!REMOTE || !rootRef) { saveLocal(); return; } try { await rootRef.set(n); } catch (e) { status = 'error'; emit(); throw new Error('Firebase-ə backup yazmaq alınmadı.'); } },
     async resetAll() { st = blank(); emit(); if (!REMOTE || !rootRef) { saveLocal(); return; } try { await rootRef.remove(); } catch (e) { status = 'error'; emit(); throw new Error('Firebase məlumatlarını silmək alınmadı.'); } },
+    /* Bir neçə qeydi tək əməliyyatla yazır: [[['overrides', id], rec], ...] */
+    async saveMany(list) {
+      const up = {};
+      for (const [path, v] of list) { const rec = cleanRec(path[0] === 'overrides' ? keepImg(path[1], v) : v, path[0] === 'custom'); up[path.join('/')] = rec; }
+      if (REMOTE && rootRef) {
+        try { await rootRef.update(up); } catch (e) { throw new Error('Firebase-ə yazmaq alınmadı. Realtime Database qaydalarını yoxlayın.'); }
+      }
+      for (const [path] of list) setPath(path, up[path.join('/')]);
+      emit(); if (!REMOTE || !rootRef) saveLocal();
+    },
     ready: null
   };
   if (REMOTE && rootRef) {

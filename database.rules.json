@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "exam_admin": { ".read": true, ".write": true },
+    "exam_stats": { ".read": true, ".write": true },
+    "exam_images": {
+      "$id": {
+        ".read": true,
+        ".write": "!data.exists() && newData.exists()",
+        ".validate": "newData.isString() && newData.val().length < 400000 && newData.val().beginsWith('data:image/')"
+      }
+    }
+  }
+}

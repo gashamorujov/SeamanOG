@@ -109,3 +109,6 @@ Firebase Rules: `exam_stats/live` yolu üçün də `.read` / `.write` icazəsi o
 - Bütün baza suallarında `kind` (`'dc'` və ya `'mcq'`) saxlanılır. `kind:'dc'` üçün `o: []`, `a: -1`, `answer` mətni; `kind:'mcq'` üçün real `o` (siravi/special: 5 variant; certdip: 2–7 variant) və həmişə düzgün `a` (`0..o.length-1`) — işarələnmiş variantın mətni PDF-in “Düzgün cavab” mətni ilə eynidir.
 - Admin redaktəsi (`overrides` və `custom`) `kind`, `answer` və `oi` variant şəkillərini itirmir; `oi` hər zaman `o` ilə eyni uzunluqda və paralel indeksdədir. Hid et düyməsi `id.startsWith('c')` ilə yox, `custom` bayrağı ilə müəyyən edilir (`certdip-...` baza ID-ləri 'c' ilə başladığı üçün).
 - Canlı ekran (Live View) yeni variant düymələri (`A–H`, şəkilli `oi` variantları), açıq sual sahələri və nəticə kartları (`rv`) üçün aktual təsvir (`describe`) və sürətli nüsxə (`snapshot`) istifadə edir; nüsxələrdəki nisbi `images/...` şəkilləri bazanın öz URL-i əsasında yüklənir.
+
+## Şəkil yükləmə üçün Firebase Rules (vacib)
+Sual şəkilləri `exam_images` yolunda saxlanılır. `database.rules.json` faylındakı `exam_images` blokunu Firebase Console → Realtime Database → Rules bölməsinə əlavə edin (mövcud digər qaydalarınızı saxlayın). Bu olmadan şəkil yüklənməyəcək.

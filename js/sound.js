@@ -309,6 +309,26 @@
     try { ensure(true); result(pct, 1600); } finally { enabled = keep.en; cfg = keep.c; }
   }
 
+  /* Peçat səsi: qısa hava axını → ağır zərbə → rezinin kağıza şappıltısı → masanın əks-sədası.
+     Zərbə anı animasiya ilə eyni audio saatına bağlanır. */
+  function stamp(hitAt) {
+    if (!enabled || !cfg.answer || cfg.vol <= 0) return;
+    var c = ensure(false); if (!c) return;
+    var h = c.currentTime + (hitAt || 0.36);
+    lastPlay = performance.now(); lastName = 'stamp';
+    try {
+      hit(h - 0.17, 0.17, 0.09, 300, 'bandpass', 0.8, { to: 2200, a: 0.15, wet: 0.02 });
+      voice('sine', 150, h, 0.36, 1, { to: 36, a: 0.001, wet: 0.05 });
+      voice('triangle', 85, h, 0.24, 0.65, { to: 45, a: 0.001, wet: 0.04 });
+      hit(h, 0.028, 0.75, 2600, 'highpass', 0.7, { a: 0.001, wet: 0.1 });
+      hit(h, 0.09, 0.8, 750, 'bandpass', 1.1, { a: 0.001, wet: 0.16 });
+      hit(h + 0.012, 0.16, 0.35, 260, 'lowpass', 0.8, { wet: 0.08 });
+      wood(190, h + 0.004, 0.12, 0.3, { wet: 0.18 });
+      /* rezinin kağızdan qopması */
+      hit(h + 0.19, 0.035, 0.16, 2100, 'bandpass', 2.5, { wet: 0.04 });
+    } catch (e) {}
+  }
+
   function setEnabled(v) {
     enabled = !!v;
     try { localStorage.setItem(KEY, enabled ? 'on' : 'off'); } catch (e) {}
@@ -355,7 +375,7 @@
   });
 
   window.SFX = {
-    play: play, preview: preview, result: result, previewResult: previewResult, vibrate: vibrate,
+    play: play, stamp: stamp, preview: preview, result: result, previewResult: previewResult, vibrate: vibrate,
     get enabled() { return enabled; },
     setEnabled: setEnabled, configure: configure,
     get config() { return Object.assign({}, cfg); },

@@ -25,7 +25,7 @@ const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const enc = p => p.split('/').map(encodeURIComponent).join('/');
+const enc = p => /^(data|db):/.test(p) ? p : p.split('/').map(encodeURIComponent).join('/');
 const norm = s => String(s).toLowerCase().replace(/ə/g, 'e').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g');
 const keyOf = s => norm(s).replace(/\s+/g, ' ').trim();
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };

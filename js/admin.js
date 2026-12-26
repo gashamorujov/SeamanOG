@@ -14,14 +14,14 @@ const imgsListOf = q => Array.isArray(q.img) ? q.img.filter(Boolean) : (typeof q
 const oisListOf = (q, n) => { const a = Array.isArray(q.oi) ? q.oi : []; const out = []; for (let i = 0; i < n; i++) out.push(typeof a[i] === 'string' ? a[i] : ''); return out; };
 const PAGE = 20;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const enc = p => p.split('/').map(encodeURIComponent).join('/');
+const enc = p => /^(data|db):/.test(p) ? p : p.split('/').map(encodeURIComponent).join('/');
 const norm = s => String(s).toLowerCase().replace(/ə/g, 'e').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g');
 const nice = n => { n = n.replace(/^Sıravi heyət\s*-\s*/i, '').replace(/\s+imtahan mövzuları üzrə nümunəvi suallar$/i, '').trim(); return n.charAt(0).toLocaleUpperCase('az') + n.slice(1); };
 const toast = m => window.AppToast && window.AppToast(m);
 const catOf = tid => tid.split('-')[0];
 
 let tab = 'overview';
-let F = { cat: 'special', topic: '', q: '', status: 'all', page: 1 };
+let F = { q: '', page: 1, sel: new Set(), pick: false, pq: '', pc: '', ps: 0 };
 let unsub = null;
 
 const NAV = [
@@ -66,6 +66,7 @@ function open() {
   renderMain();
 }
 function close(fromPop) {
+  if (window.Notice) setTimeout(window.Notice.check, 0);
   if (liveClose) { try { liveClose(); } catch (e) {} liveClose = null; }
   tipHide(); tipEl = null;
   if (fromPop !== true && history.state && history.state.adm) { window.__admClosing = true; try { history.back(); } catch (e) { window.__admClosing = false; } }
@@ -370,29 +371,177 @@ function sound(am) {
   $('#sreset', am).onclick = () => { save(S.defaults, 'Standart səs ayarları bərpa olundu.'); S.preview(S.defaults.pack, 'correct'); };
 }
 
+/* ---------- Fənn JSON-u ---------- */
+const FORMAT = 'seamanog-fenn';
+const topicList = () => D.flatMap(c => c.topics.map(t => ({ c, t, name: nice(t.name) })));
+const today = () => new Date().toISOString().slice(0, 10);
+const num = n => n.toLocaleString('az');
+function saveFile(name, data) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+/* Server cavabı gəlməmiş fayl yaratmaq/tətbiq etmək köhnə məlumatla işləmək deməkdir */
+function synced() {
+  if (Store.loading) { toast('Məlumat hələ yüklənir, bir az gözləyin.'); return false; }
+  return Store.status !== 'error' || confirm('Server ilə əlaqədə xəta var, məlumat tam olmaya bilər. Davam edilsin?');
+}
+function toEntry(q) {
+  if (q.kind === 'dc') return { id: q.id, type: 'open', question: q.q, answer: q.answer || '' };
+  const e = { id: q.id, type: 'test', question: q.q, correct: q.a >= 0 ? q.o[q.a] : null, wrong: q.o.filter((_, i) => i !== q.a) };
+  if (q.oi && q.oi.some(Boolean)) e.imageOptions = true;
+  if (imgsListOf(q).length) e.hasImage = true;
+  return e;
+}
+function downloadSelected() {
+  const list = topicList().filter(x => F.sel.has(x.t.id));
+  if (!list.length || !synced()) return;
+  saveFile(`${list.length === 1 ? 'fenn-' + list[0].t.id : 'fennler-' + list.length}-${today()}.json`, {
+    format: FORMAT, version: 2,
+    instructions: 'AI üçün: "format", "topicId", "id" və "type" sahələrini dəyişmə. "question" və "correct" olduğu kimi qalmalıdır. Yalnız "wrong" variantlarını yaxşılaşdır və sayını saxla. imageOptions olan suallara toxunma. Cavabı yalnız JSON kimi qaytar.',
+    topics: list.map(x => ({ topicId: x.t.id, section: CATN[x.c.id], topic: x.name, questions: Store.adminList(x.t).map(toEntry) }))
+  });
+  toast(`${list.length} fənn endirildi.`);
+}
+function planTopic(data, f) {
+  const rows = new Map(Store.adminList(f.t).map(q => [q.id, q]));
+  const str = v => String(v == null ? '' : v).trim();
+  const p = { f, ops: [], bad: [], added: 0, core: 0 }, seen = new Set();
+  data.questions.forEach((e, n) => {
+    const old = e && e.id ? rows.get(e.id) : null;
+    const fail = why => p.bad.push(`${(e && e.id) || f.name + ' №' + (n + 1)}: ${why}`);
+    if (!e || (e.id && !old)) return fail('bu fənndə belə id yoxdur');
+    if (old && seen.has(e.id)) return fail('id təkrarlanır');
+    seen.add(e.id);
+    const kind = old ? old.kind : (e.type === 'open' ? 'dc' : 'mcq');
+    const rec = { q: str(e.question), kind };
+    if (!rec.q) return fail('sual mətni boşdur');
+    let core = !!old && rec.q !== old.q.trim();
+    if (kind === 'dc') {
+      rec.answer = str(e.answer);
+      if (old && rec.answer !== str(old.answer)) core = true;
+      if (old && !core) return;
+    } else if (old && old.oi && old.oi.some(Boolean)) {
+      if (!core) return;
+      rec.o = old.o.slice(); rec.a = old.a; rec.oi = old.oi;
+    } else {
+      if (!Array.isArray(e.wrong)) return fail('"wrong" siyahısı yoxdur');
+      const correct = e.correct == null ? null : str(e.correct), wrong = e.wrong.map(str);
+      /* dəyişməyən sual yoxlanılmır: bazadakı mövcud təkrar variantlar xəta sayılmasın */
+      if (old && !core) {
+        const cur = old.o.map(str);
+        if (correct === (old.a >= 0 ? cur[old.a] : null) && JSON.stringify(wrong) === JSON.stringify(cur.filter((_, i) => i !== old.a))) return;
+      }
+      if (!wrong.length || wrong.some(x => !x) || correct === '') return fail('boş variant var');
+      const all = correct === null ? wrong : [correct, ...wrong];
+      if (new Set(all.map(norm)).size < all.length) return fail('variantlar təkrarlanır');
+      const a = correct === null ? -1 : Math.min(old && old.a >= 0 ? old.a : 0, wrong.length);
+      rec.o = wrong.slice(); if (a >= 0) rec.o.splice(a, 0, correct); rec.a = a;
+      if (old) {
+        if (!core && rec.a === old.a && rec.o.length === old.o.length && rec.o.every((x, i) => x === old.o[i].trim())) return;
+        if (correct !== (old.a >= 0 ? old.o[old.a].trim() : null)) core = true;
+      }
+    }
+    if (core) p.core++;
+    if (!old) { p.added++; p.ops.push([['custom', f.t.id, Store.newCustomId() + n], { ...rec, hidden: false }]); }
+    else if (old.custom) p.ops.push([['custom', f.t.id, old.id], { ...rec, img: old.img, hidden: old.hidden }]);
+    else p.ops.push([['overrides', old.id], rec]);
+  });
+  return p;
+}
+async function importData(data) {
+  if (!synced()) return;
+  const list = Array.isArray(data.topics) ? data.topics : [data];
+  const all = topicList(), plans = [], missing = [], used = new Set();
+  list.forEach(d => {
+    const f = d && (all.find(x => x.t.id === d.topicId) || all.find(x => x.name === d.topic));
+    if (!f || used.has(f.t.id) || !Array.isArray(d.questions)) { missing.push((d && (d.topic || d.topicId)) || '?'); return; }
+    used.add(f.t.id); plans.push(planTopic(d, f));
+  });
+  const ops = plans.flatMap(p => p.ops), bad = plans.flatMap(p => p.bad);
+  const added = plans.reduce((n, p) => n + p.added, 0), core = plans.reduce((n, p) => n + p.core, 0);
+  const some = (a, k) => a.slice(0, k).join('\n') + (a.length > k ? `\n... və daha ${a.length - k}` : '');
+  const warn = (missing.length ? `\n\nTanınmayan və ya təkrar fənn: ${missing.length}\n${some(missing, 3)}` : '') + (bad.length ? `\n\nBuraxılacaq xətalı sual: ${bad.length}\n${some(bad, 4)}` : '');
+  if (!ops.length) return alert('Dəyişiklik tapılmadı.' + warn);
+  const lines = plans.filter(p => p.ops.length).map(p => `• ${p.f.name}: ${p.ops.length}`);
+  if (!confirm(`${some(lines, 8)}\n\nYenilənəcək: ${ops.length - added}\nYeni sual: ${added}\nSual mətni və ya DÜZGÜN cavabı dəyişən: ${core}${warn}\n\nTətbiq edilsin?`)) return;
+  try {
+    await Store.saveMany(ops);
+    F.sel = new Set(plans.filter(p => p.ops.length).map(p => p.f.t.id)); F.page = 1; F.q = ''; renderMain();
+    toast(`${ops.length} sual yeniləndi.`);
+  } catch (e) { toast(e.message); }
+}
+async function readJSON(input) {
+  const file = input.files[0]; input.value = '';
+  if (!file) return null;
+  try {
+    const v = JSON.parse((await file.text()).replace(/^\uFEFF/, '').replace(/^\s*```(json)?|```\s*$/g, ''));
+    if (v && typeof v === 'object') return v;
+  } catch (e) {}
+  toast('Fayl oxuna bilmədi: JSON formatı yanlışdır.'); return null;
+}
+/* Bütün admin dəyişiklikləri: bərpa üçün tam vəziyyət + oxunaqlı siyahı */
+async function exportChanges() {
+  if (!synced()) return;
+  const changes = [];
+  topicList().forEach(x => Store.adminList(x.t).forEach(q => {
+    const type = [q.edited && 'redaktə', q.custom && 'əlavə', q.hidden && 'gizli'].filter(Boolean);
+    if (!type.length) return;
+    const base = q.edited && Store.original(q.id);
+    changes.push({ section: CATN[x.c.id], topic: x.name, type, current: toEntry(q), ...(base ? { original: toEntry(base) } : {}) });
+  }));
+  const images = {};
+  for (const ref of new Set(Store.exportJSON().match(/db:[\w-]+/g) || [])) {
+    try { images[ref.slice(3)] = await window.Media.get(ref.slice(3)); } catch (e) { toast('Bir şəkil nüsxəyə düşmədi.'); }
+  }
+  saveFile(`deyisiklikler-${today()}.json`, { ...JSON.parse(Store.exportJSON()), exportedAt: new Date().toISOString(), summary: Store.counts(), changes, images });
+  toast(`${changes.length} sual dəyişikliyi və parametrlər endirildi.`);
+}
+
 /* ---------- Suallar ---------- */
 function topicsOf(cat) { const c = D.find(x => x.id === cat); return c ? c.topics : []; }
 function questions(am) {
-  const topics = topicsOf(F.cat);
-  if (F.topic && !topics.some(t => t.id === F.topic)) F.topic = '';
-  let items = [];
-  (F.topic ? topics.filter(t => t.id === F.topic) : topics).forEach(t => Store.adminList(t).forEach(q => items.push({ ...q, tname: nice(t.name) })));
-  const f = norm(F.q.trim());
-  if (f) items = items.filter(q => norm(q.q + ' ' + (q.o || []).join(' ') + ' ' + (q.answer || '')).includes(f));
-  if (F.status === 'edited') items = items.filter(q => q.edited);
-  else if (F.status === 'hidden') items = items.filter(q => q.hidden);
-  else if (F.status === 'custom') items = items.filter(q => q.custom);
-  const pages = Math.max(1, Math.ceil(items.length / PAGE)); if (F.page > pages) F.page = pages;
-  const view = items.slice((F.page - 1) * PAGE, F.page * PAGE);
-  am.innerHTML = `<div class="a-top"><div><h1>Suallar</h1><p class="sub">Sualı, variantları və ya düzgün cavabı dəyişin. Təsdiqlədikdən sonra dəyişiklik hər yerdə avtomatik tətbiq olunur.</p></div>
-    <button class="btn pri" id="anew">Yeni sual</button></div>
-  <div class="a-filters card">
-    <label>Bölmə<select id="fc">${D.map(x => `<option value="${x.id}" ${x.id === F.cat ? 'selected' : ''}>${CATN[x.id]}</option>`).join('')}</select></label>
-    <label>Fənn<select id="ft"><option value="">Bütün fənlər</option>${topics.map(t => `<option value="${t.id}" ${t.id === F.topic ? 'selected' : ''}>${esc(nice(t.name))} (${t.questions.length})</option>`).join('')}</select></label>
-    <label>Status<select id="fs">${[['all', 'Hamısı'], ['edited', 'Redaktə olunmuş'], ['hidden', 'Gizlədilmiş'], ['custom', 'Əlavə edilmiş']].map(a => `<option value="${a[0]}" ${F.status === a[0] ? 'selected' : ''}>${a[1]}</option>`).join('')}</select></label>
-    <label class="grow">Axtarış<input id="fq" type="search" placeholder="Sual, variant və ya cavab mətni" value="${esc(F.q)}"></label></div>
-  <div class="note">${items.length.toLocaleString('az')} nəticə</div>
-  <div class="a-qs">${view.map(q => {
+  const all = topicList(), focus = document.activeElement && document.activeElement.id, scroll = F.ps || 0;
+  am.innerHTML = `<div class="a-top"><div><h1>Suallar</h1><p class="sub">Fənləri seçin, sualları redaktə edin və ya JSON ilə toplu yeniləyin.</p></div><button class="btn pri" id="anew">Yeni sual</button></div>
+  <div class="card tp">
+    <div class="tp-bar"><div id="tsum"></div><div class="tp-acts"><button class="btn" id="tfind" aria-expanded="${F.pick}">Fənn seç</button><label class="btn" for="tup">JSON yüklə</label><input id="tup" type="file" accept=".json,application/json" hidden><button class="btn pri" id="tdl">JSON endir</button></div></div>
+    <div class="tp-chips" id="tchips"></div>
+    <div id="tpick" class="tp-pick" ${F.pick ? '' : 'hidden'}>
+      <input id="tq" class="tp-in" type="search" placeholder="Fənn adı ilə axtar" aria-label="Fənn axtar" value="${esc(F.pq)}">
+      <div class="seg tp-cats">${[['', 'Hamısı'], ...D.map(c => [c.id, CATN[c.id]])].map(a => `<button type="button" data-cat="${a[0]}" class="${a[0] === F.pc ? 'on' : ''}">${a[1]}</button>`).join('')}</div>
+      <div class="tp-acts"><button class="btn sm" id="tall"></button><button class="btn sm" id="tnone">Seçimi təmizlə</button></div>
+      <div class="tp-list" id="tlist"></div>
+    </div>
+  </div>
+  <div class="qs-bar card"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="fq" type="search" placeholder="Sual, variant, cavab və ya ID üzrə axtar" aria-label="Sual axtar" value="${esc(F.q)}"><span id="fn" aria-live="polite"></span></div>
+  <div id="qlist"></div>`;
+  const shown = () => { const v = norm(F.pq.trim()); return all.filter(x => (!F.pc || x.c.id === F.pc) && (!v || norm(x.name).includes(v))); };
+  const drawSel = () => {
+    const sel = all.filter(x => F.sel.has(x.t.id)), n = sel.reduce((m, x) => m + Store.adminList(x.t).length, 0);
+    $('#tsum').innerHTML = `<span class="note">Seçim</span><b>${!sel.length ? 'Fənn seçilməyib' : sel.length === all.length ? `Bütün fənlər · ${num(n)} sual` : `${sel.length} fənn · ${num(n)} sual`}</b>`;
+    $('#tdl').disabled = !sel.length; $('#tdl').textContent = sel.length ? `JSON endir (${sel.length})` : 'JSON endir';
+    $('#tchips').innerHTML = sel.length === all.length ? '' : sel.slice(0, 6).map(x => `<button type="button" class="tp-chip" data-x="${x.t.id}" title="${esc(x.name)} — seçimdən çıxar"><span>${esc(x.name)}</span>×</button>`).join('') + (sel.length > 6 ? `<span class="note">+${sel.length - 6} fənn</span>` : '');
+  };
+  const drawPick = () => {
+    const list = shown(), top = $('#tlist').scrollTop;
+    $('#tall').textContent = list.length === all.length ? `Hamısını seç (${all.length})` : `Göstərilənləri seç (${list.length})`;
+    $('#tlist').innerHTML = D.map(c => {
+      const g = list.filter(x => x.c.id === c.id); if (!g.length) return '';
+      const on = g.filter(x => F.sel.has(x.t.id)).length;
+      return `<label class="tp-g"><input type="checkbox" data-g="${c.id}" ${on === g.length ? 'checked' : ''}><span>${CATN[c.id]}</span><em>${on}/${g.length}</em></label>` +
+        g.map(x => `<label class="tp-i"><input type="checkbox" data-t="${x.t.id}" ${F.sel.has(x.t.id) ? 'checked' : ''}><span>${esc(x.name)}</span><em>${Store.adminList(x.t).length}</em></label>`).join('');
+    }).join('') || '<p class="empty">Belə fənn tapılmadı.</p>';
+    $('#tlist').scrollTop = top;
+  };
+  const drawList = () => {
+    let items = [];
+    all.filter(x => !F.sel.size || F.sel.has(x.t.id)).forEach(x => Store.adminList(x.t).forEach(q => items.push({ ...q, tname: x.name })));
+    const f = norm(F.q.trim());
+    if (f) items = items.filter(q => norm(q.id + ' ' + q.q + ' ' + (q.o || []).join(' ') + ' ' + (q.answer || '')).includes(f));
+    const pages = Math.max(1, Math.ceil(items.length / PAGE)); if (F.page > pages) F.page = pages;
+    const view = items.slice((F.page - 1) * PAGE, F.page * PAGE);
+    $('#fn').textContent = `${num(items.length)} sual`;
+    $('#qlist').innerHTML = `<div class="a-qs">${view.map(q => {
     const dc = q.kind === 'dc';
     const imArr = imgsListOf(q);
     const ois = dc ? [] : oisListOf(q, q.o.length);
@@ -411,14 +560,9 @@ function questions(am) {
     <div class="qi-act"><button class="btn" data-e="${esc(q.id)}" data-t="${esc(q.topicId)}">Redaktə et</button>
       <button class="btn" data-h="${esc(q.id)}" data-t="${esc(q.topicId)}" data-v="${q.hidden ? 0 : 1}">${q.hidden ? 'Göstər' : 'Gizlət'}</button></div></div>`;
   }).join('') || '<p class="empty">Sual tapılmadı.</p>'}</div>
-  ${pages > 1 ? `<div class="pager"><button class="btn" id="pp" ${F.page === 1 ? 'disabled' : ''}>Əvvəlki</button><span>${F.page} / ${pages}</span><button class="btn" id="pn" ${F.page === pages ? 'disabled' : ''}>Növbəti</button></div>` : ''}`;
-  $('#fc').onchange = e => { F.cat = e.target.value; F.topic = ''; F.page = 1; renderMain(); };
-  $('#ft').onchange = e => { F.topic = e.target.value; F.page = 1; renderMain(); };
-  $('#fs').onchange = e => { F.status = e.target.value; F.page = 1; renderMain(); };
-  const fq = $('#fq'); fq.oninput = () => { F.q = fq.value; F.page = 1; const p = fq.selectionStart; renderMain(); const n = $('#fq'); n.focus(); n.setSelectionRange(p, p); };
-  $('#anew').onclick = () => { if (!F.topic) { toast('Əvvəlcə fənn seçin.'); return; } editor(null, F.topic); };
-  const pp = $('#pp'), pn = $('#pn'); if (pp) pp.onclick = () => { F.page--; renderMain(); root.scrollTop = 0; }; if (pn) pn.onclick = () => { F.page++; renderMain(); root.scrollTop = 0; };
-  am.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { const t = topicsOf(catOf(b.dataset.t)).find(x => x.id === b.dataset.t); editor(Store.adminList(t).find(x => x.id === b.dataset.e), b.dataset.t); });
+      ${pages > 1 ? `<div class="pager"><button class="btn" id="pp" ${F.page === 1 ? 'disabled' : ''}>Əvvəlki</button><span>${F.page} / ${pages}</span><button class="btn" id="pn" ${F.page === pages ? 'disabled' : ''}>Növbəti</button></div>` : ''}`;
+    const pp = $('#pp'), pn = $('#pn'); if (pp) pp.onclick = () => { F.page--; drawList(); root.scrollTop = 0; }; if (pn) pn.onclick = () => { F.page++; drawList(); root.scrollTop = 0; };
+    am.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { const t = topicsOf(catOf(b.dataset.t)).find(x => x.id === b.dataset.t); editor(Store.adminList(t).find(x => x.id === b.dataset.e), b.dataset.t); });
   am.querySelectorAll('[data-h]').forEach(b => b.onclick = async () => {
     const id = b.dataset.h, v = b.dataset.v === '1', tid = b.dataset.t;
     try {
@@ -433,6 +577,27 @@ function questions(am) {
       toast(v ? 'Sual istifadəçilərdən gizlədildi.' : 'Sual yenidən göstərilir.');
     } catch (e) { toast(e.message); }
   });
+  };
+  const pick = (ids, on) => { ids.forEach(id => on ? F.sel.add(id) : F.sel.delete(id)); F.page = 1; drawSel(); drawPick(); drawList(); };
+  $('#tfind').onclick = () => { F.pick = !F.pick; $('#tpick').hidden = !F.pick; $('#tfind').setAttribute('aria-expanded', F.pick); if (F.pick) $('#tq').focus(); };
+  $('#tq').oninput = e => { F.pq = e.target.value; drawPick(); };
+  am.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { F.pc = b.dataset.cat; am.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x === b)); drawPick(); });
+  $('#tall').onclick = () => pick(shown().map(x => x.t.id), true);
+  $('#tnone').onclick = () => pick([...F.sel], false);
+  $('#tlist').onchange = e => { const d = e.target.dataset; pick(d.g ? shown().filter(x => x.c.id === d.g).map(x => x.t.id) : [d.t], e.target.checked); };
+  $('#tlist').onscroll = e => { F.ps = e.target.scrollTop; };
+  $('#tchips').onclick = e => { const id = e.target.closest('[data-x]')?.dataset.x; if (id) pick([id], false); };
+  $('#tdl').onclick = downloadSelected;
+  $('#tup').onchange = async e => {
+    const data = await readJSON(e.target); if (!data) return;
+    if (data.format !== FORMAT) return toast('Bu fənn JSON faylı deyil. Tam nüsxəni "Ehtiyat" bölməsindən bərpa edin.');
+    importData(data);
+  };
+  let timer;
+  $('#fq').oninput = e => { F.q = e.target.value; F.page = 1; clearTimeout(timer); timer = setTimeout(() => { if (document.contains(e.target)) drawList(); }, 180); };
+  $('#anew').onclick = () => { if (F.sel.size !== 1) { toast('Yeni sual üçün yalnız bir fənn seçin.'); return; } editor(null, [...F.sel][0]); };
+  drawSel(); drawPick(); drawList(); $('#tlist').scrollTop = scroll;
+  if (focus === 'fq' || focus === 'tq') { const el = $('#' + focus); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
 }
 
 /* ---------- Redaktə pəncərəsi ---------- */
@@ -449,7 +614,7 @@ function editor(q, tid) {
   if (!noAns && !(a >= 0 && a < rows.length)) a = rows.length ? 0 : -1;
   let qText = q ? q.q : '';
   let ansText = q && typeof q.answer === 'string' ? q.answer : '';
-  const qImgs = q ? imgsListOf(q) : [];
+  let imgs = q ? imgsListOf(q) : [], imgDirty = false;
   const m = $('#adm-mdl');
 
   const sync = () => {
@@ -481,7 +646,9 @@ function editor(q, tid) {
       <h3>${isNew ? 'Yeni sual' : 'Sualı redaktə et'}</h3><div class="note">${esc(nice(topic.name))}${!isNew ? ' · ' + esc(q.id) : ''}</div>
       ${kindBar}
       <label class="f">Sual mətni<textarea id="eq" rows="4">${esc(qText)}</textarea></label>
-      ${qImgs.length ? `<div class="qimgs ed-qimgs">${qImgs.map(s => `<img src="${enc(s)}" alt="">`).join('')}</div><p class="note">Sualın şəkli dəyişdirilmir.</p>` : ''}
+      <div class="f">Sualın şəkli</div>
+      <div class="ed-imgs">${imgs.map((s, i) => `<figure><img src="${enc(s)}" alt="Sual şəkli"><figcaption><label class="btn sm">Dəyiş<input type="file" accept="image/*" data-up="${i}" hidden></label><button type="button" class="btn sm dng" data-ir="${i}">Sil</button></figcaption></figure>`).join('')}
+      <label class="btn sm ed-up">Şəkil yüklə<input type="file" accept="image/*" data-up="${imgs.length}" hidden></label></div>
       ${midHtml}
       <div class="err" id="er" hidden></div>
       <div class="row end">
@@ -501,6 +668,11 @@ function editor(q, tid) {
       }
       draw();
     });
+    m.querySelectorAll('[data-up]').forEach(inp => inp.onchange = async () => {
+      const file = inp.files[0]; if (!file) return;
+      try { const data = await window.Media.compress(file); sync(); imgs[+inp.dataset.up] = data; imgDirty = true; draw(); } catch (e) { err(e.message); }
+    });
+    m.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => { sync(); imgs.splice(+b.dataset.ir, 1); imgDirty = true; draw(); });
     const anEl = $('#anone', m);
     if (anEl) anEl.onchange = () => { sync(); if (!noAns && !(a >= 0 && a < rows.length)) a = 0; draw(); };
     $('#cl', m).onclick = () => { m.innerHTML = ''; };
@@ -549,9 +721,10 @@ function editor(q, tid) {
       payload = { q: text, kind: 'mcq', o, a: fa };
       if (oiArr.some(x => x)) payload.oi = oiArr;
     }
-    if (!q || q.custom) payload.img = q ? imgsListOf(q) : [];
     const btn = $('#sv', m); btn.disabled = true;
     try {
+      for (let i = 0; i < imgs.length; i++) if (imgs[i].startsWith('data:')) imgs[i] = await window.Media.put(imgs[i]);
+      if (imgDirty || !q || q.custom) { payload.img = imgs; if (!imgs.length) payload.noImg = true; }
       if (isNew) await Store.saveCustom(tid, Store.newCustomId(), Object.assign({ hidden: false }, payload));
       else if (q.custom) await Store.saveCustom(tid, q.id, Object.assign({ hidden: q.hidden }, payload));
       else await Store.saveQuestion(q.id, payload);
@@ -566,18 +739,17 @@ function editor(q, tid) {
 function backup(am) {
   am.innerHTML = `<h1>Ehtiyat nüsxə</h1><p class="sub">Admin dəyişikliklərini (redaktələr, gizlətmələr, əlavə suallar, bölmə statusları) saxlayın və ya bərpa edin.</p>
   <div class="a-list">
-    <div class="a-row big"><div><b>Dəyişiklikləri yüklə</b><span>JSON faylı kimi kompüterə saxlanılır</span></div><button class="btn pri" id="bx">Yüklə</button></div>
-    <div class="a-row big"><div><b>Ehtiyat nüsxədən bərpa et</b><span>Əvvəl yüklənmiş JSON faylı seçin. Cari dəyişikliklər əvəz olunur</span></div><label class="btn" for="bi">Fayl seç</label><input id="bi" type="file" accept="application/json" hidden></div>
+    <div class="a-row big"><div><b>Dəyişiklikləri yüklə</b><span>${Store.counts().edited} redaktə, ${Store.counts().hidden} gizli, ${Store.counts().custom} əlavə sual və bütün parametrlər</span></div><button class="btn pri" id="bx">Yüklə</button></div>
+    <div class="a-row big"><div><b>JSON faylından bərpa et</b><span>Tam nüsxə bütün cari dəyişiklikləri əvəz edir. Fənn JSON-u isə yalnız həmin fənni yeniləyir</span></div><label class="btn" for="bi">Fayl seç</label><input id="bi" type="file" accept="application/json" hidden></div>
     <div class="a-row big"><div><b>Bütün dəyişiklikləri sıfırla</b><span>Suallar PDF-lərdən gələn ilkin vəziyyətə qayıdır, bütün bölmələr aktiv olur</span></div><button class="btn dng" id="br">Sıfırla</button></div></div>`;
-  $('#bx').onclick = () => {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' }));
-    a.download = 'imtahan-admin-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
+  $('#bx').onclick = exportChanges;
   $('#bi').onchange = async e => {
-    const f = e.target.files[0]; if (!f) return;
-    try { const raw = JSON.parse(await f.text()); if (!confirm('Cari dəyişikliklər fayldakı məlumatla əvəz olunsun?')) return; await Store.importJSON(raw); toast('Ehtiyat nüsxə bərpa olundu.'); }
-    catch (er) { toast('Fayl oxuna bilmədi və ya format yanlışdır.'); }
-    e.target.value = '';
+    const raw = await readJSON(e.target); if (!raw) return;
+    if (raw.format === FORMAT) return importData(raw);
+    /* tanınmayan fayl bütün dəyişiklikləri silməsin */
+    if (!['settings', 'overrides', 'hidden', 'custom', 'sound', 'notice'].some(k => k in raw)) return toast('Bu fayl ehtiyat nüsxə deyil.');
+    if (!confirm('Cari dəyişikliklər fayldakı məlumatla əvəz olunsun?')) return;
+    try { for (const [id, v] of Object.entries(raw.images || {})) await window.Media.put(v, id).catch(() => {}); await Store.importJSON(raw); toast('Ehtiyat nüsxə bərpa olundu.'); } catch (er) { toast(er.message); }
   };
   $('#br').onclick = async () => { if (!confirm('Bütün admin dəyişiklikləri silinsin?')) return; try { await Store.resetAll(); toast('Bütün dəyişikliklər sıfırlandı.'); } catch (e) { toast(e.message); } };
 }
@@ -695,7 +867,8 @@ function notice(am) {
   const N = window.Notice, cur = Store.notice;
   if (!N) { am.innerHTML = '<h1>Notice to Mariners</h1><p class="empty">Modul yüklənməyib.</p>'; return; }
   const draft = { kind: cur ? cur.kind : 'info', title: cur ? cur.title : '', text: cur ? cur.text : '' };
-  am.innerHTML = `<h1>Notice to Mariners</h1><p class="sub">Yazdığınız məlumat sayta <b>ilk dəfə daxil olan hər kəsə</b> dənizçi bildirişi kimi göstərilir. “Təsdiq edirəm” düyməsindən sonra həmin cihazda bir daha görünmür.</p>
+  am.innerHTML = `<h1>Notice to Mariners</h1><p class="sub">Yazdığınız məlumat <b>aktiv olanlar daxil bütün istifadəçilərə</b> dərhal məcburi pəncərə kimi göstərilir. Təsdiq edilənə qədər sayt bağlı qalır.</p>
+  <div class="card a-row big"><div><b>Restart All</b><span>Saytda aktiv olan bütün istifadəçilərin səhifəsini yenidən yükləyir</span></div><button class="btn dng" id="nt-rs">Restart All</button></div>
   <div class="card a-sync ${cur ? 'ok' : 'warn'}" id="nt-state"></div>
   <div class="nt-grid">
     <div class="card nt-form">
@@ -718,6 +891,15 @@ function notice(am) {
     $a('#nt-pv').innerHTML = (draft.title.trim() || draft.text.trim()) ? N.card({ id: cur ? cur.id : 'abc', kind: draft.kind, title: draft.title.trim(), text: draft.text, ts: cur ? cur.ts : Date.now() }, true) : '<p class="empty">Başlıq və mətn yazdıqca önbaxış burada görünəcək.</p>';
   };
   state(); prev();
+  if (cur && Store.remote) firebase.database().ref(`${(window.APP_CONFIG || {}).statsPath || 'exam_stats'}/ack/${cur.id}`).once('value').then(s => {
+    const el = $a('#nt-state p'); if (el) el.textContent += ` Təsdiq edən cihaz: ${s.numChildren()}.`;
+  }).catch(() => {});
+  $a('#nt-rs').onclick = async () => {
+    if (!confirm('Bütün aktiv istifadəçilərin səhifəsi yenidən yüklənəcək. Davam edən imtahanlar sıfırlana bilər. Davam edilsin?')) return;
+    const b = $a('#nt-rs'); b.disabled = true;
+    try { await Store.restartAll(); toast('Restart siqnalı göndərildi.'); } catch (e) { toast(e.message); }
+    setTimeout(() => { b.disabled = false; }, 10000);
+  };
   $a('#nt-kind').onclick = e => { const b = e.target.closest('button'); if (!b) return; draft.kind = b.dataset.k; $a('#nt-kind').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); prev(); };
   $a('#nt-t').oninput = e => { draft.title = e.target.value; prev(); };
   $a('#nt-x').oninput = e => { draft.text = e.target.value; prev(); };
@@ -725,7 +907,7 @@ function notice(am) {
   $a('#nt-save').onclick = async () => {
     err(''); if (!draft.title.trim() && !draft.text.trim()) { err('Başlıq və ya mətn yazın.'); return; }
     const b = $a('#nt-save'); b.disabled = true;
-    try { await Store.setNotice({ kind: draft.kind, title: draft.title.trim(), text: draft.text.trim() }); toast('Notice yayımlandı. İstifadəçilər sayta növbəti daxil olanda görəcək.'); notice(am); }
+    try { await Store.setNotice({ kind: draft.kind, title: draft.title.trim(), text: draft.text.trim() }); toast('Notice yayımlandı. Aktiv istifadəçilərdə dərhal açılacaq.'); notice(am); }
     catch (e) { err(e.message); b.disabled = false; }
   };
   $a('#nt-del').onclick = async () => {
