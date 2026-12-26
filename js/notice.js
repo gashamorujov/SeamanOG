@@ -25,9 +25,8 @@
   function card(n, preview) {
     const k = KINDS[n.kind] || KINDS.info;
     return `<article class="mn" data-kind="${n.kind in KINDS ? n.kind : 'info'}" role="alertdialog" aria-modal="${preview ? 'false' : 'true'}" aria-labelledby="mn-h">
-      <div class="mn-flags" aria-hidden="true">${'<i></i>'.repeat(14)}</div>
-      <header class="mn-head">${ROSE}<div><span class="mn-eye">SeamanOG · Dənizçilərə bildiriş</span><h2 id="mn-h">NOTICE TO MARINERS</h2></div></header>
-      <div class="mn-meta"><span class="mn-no">${esc(numOf(n))}</span><span>${esc(dateOf(n))}</span><span class="mn-kind">${k.label}</span></div>
+      <header class="mn-head">${ROSE}<div><h2 id="mn-h">Notice to Mariners</h2><span class="mn-eye">SeamanOG, dənizçilərə rəsmi bildiriş</span></div></header>
+      <dl class="mn-meta"><div><dt>Nömrə</dt><dd>${esc(numOf(n))}</dd></div><div><dt>Tarix</dt><dd>${esc(dateOf(n))}</dd></div><div><dt>Dərəcə</dt><dd class="mn-kind">${k.label}</dd></div></dl>
       <div class="mn-body">${n.title ? `<h3 class="mn-title">${esc(n.title)}</h3>` : ''}<div class="mn-text">${esc(n.text || '')}</div></div>
       <div class="mn-slot" aria-hidden="true"></div>
       <footer class="mn-foot"><button type="button" class="btn pri mn-ok"${preview ? ' tabindex="-1"' : ''}><span class="mn-lbl"><span class="mn-l1">Təsdiq edirəm</span><span class="mn-l2" aria-hidden="true">Təsdiqləndi</span></span></button><span class="mn-hint">Oxudum və məlumatlandım</span></footer>

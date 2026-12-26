@@ -259,22 +259,18 @@
   mk({ id: 'coast', t: 'Qərb Sahili' }, '90-lar küçə oyunu: sürüşən sintezator və dərin bas', 0.14, 440,
     function (f, t, d, p) { voice('square', f * 0.94, t, d, p * 0.45, { to: f, slideT: 0.25, lp: 2400 }); voice('sine', f / 2, t, d, p); },
     function (t, p) { kick(t, p); hit(t + 0.02, 0.09, p * 0.4, 1600, 'bandpass', 1); }, [392, 466.2, 587.3, 784]);
-  mk({ id: 'metro', t: 'Gecə Metropolu' }, 'Kinematik şəhər: tünd mis alətlər və ağır zərbə', 0.34, 330,
-    function (f, t, d, p) { [-9, 9].forEach(function (det) { voice('sawtooth', f / 2, t, d * 1.4, p * 0.4, { det: det, lp: 1100, a: 0.02 }); }); fm(f, t, d, p * 0.6, 1, 1.2); },
-    function (t, p) { kick(t, p * 1.2); hit(t, 0.3, p * 0.3, 220, 'lowpass', 0.8, { wet: 0.2 }); }, [293.7, 349.2, 440, 587.3]);
   mk({ id: 'neon', t: 'Neon Sürət' }, '80-lər sintveyv: parlaq arpeciolar', 0.26, 523,
     function (f, t, d, p) { voice('triangle', f, t, d, p); voice('sawtooth', f, t, d, p * 0.25, { det: 12, lp: 3000 }); },
     function (t, p) { kick(t, p * 0.8); }, [523.3, 659.3, 830.6, 1046.5]);
-  mk({ id: 'console', t: 'Konsol Menyu' }, 'Müasir oyun konsolu: yığcam və təmiz seçim səsləri', 0.1, 660,
-    function (f, t, d, p) { voice('sine', f, t, d, p, { a: 0.003 }); voice('sine', f * 3, t, d * 0.3, p * 0.12); },
-    function (t, p) { kick(t, p * 0.4); }, [660, 880, 990, 1320]);
   /* ---------- Fayl səsləri (js/gta-sfx.js) ---------- */
   var clips = {};
-  function clip(id, t, from, len, gain) {
+  function clip(id, t, from, len, gain, rate) {
+    var off = Math.max(0, t - ctx.currentTime);
     function go(buf) {
       var src = ctx.createBufferSource(), g = ctx.createGain();
-      src.buffer = buf; g.gain.value = gain; src.connect(g); dest(g, 0);
-      src.start(Math.max(t, ctx.currentTime), from || 0, len || buf.duration);
+      src.buffer = buf; src.playbackRate.value = rate || 1; g.gain.value = gain; src.connect(g); dest(g, 0);
+      if (id === 'sa' && buf.lead === undefined) { var d = buf.getChannelData(0), n = 0; while (n < d.length && Math.abs(d[n]) < 0.03) n++; buf.lead = n / buf.sampleRate; }
+      src.start(ctx.currentTime + off, id === 'sa' ? buf.lead + (from || 0) : from || 0, len || buf.duration);
     }
     var c = clips[id];
     if (c && c.duration) return go(c);
@@ -286,15 +282,21 @@
     }).then(function (buf) { return (clips[id] = buf); });
     c.then(go).catch(function () {});
   }
-  function filePack(id, name, lead, drum, notes, parts) {
-    mk({ id: id, t: name }, 'Sizin menyu səsiniz, qalan effektlər sintez', 0.12, 440, lead, drum, notes);
-    Object.keys(parts).forEach(function (ev) { var p = parts[ev]; PACKS[id][ev] = function (t) { clip(p[0], t, p[1], p[2], p[3]); }; });
-  }
-  function warm(f, t, d, p) { voice('triangle', f, t, d, p); voice('sine', f / 2, t, d, p * 0.6); }
-  filePack('gtasa', 'GTA San Andreas', warm, kick, [349.2, 440, 523.3, 698.5],
-    { tap: ['sa', 0.185, 0.13, 0.9], select: ['sa', 0.44, 0.39, 0.9], nav: ['sa', 0.93, 0.14, 0.9], open: ['sa', 1.18, 0.18, 0.9] });
-  filePack('gtamenu', 'GTA Menyu', function (f, t, d, p) { fm(f, t, d, p * 0.8, 1, 0.8); }, kick, [293.7, 370, 440, 587.3],
-    { tap: ['menu', 0, 0, 2.2], select: ['menu', 0, 0, 2.6], nav: ['menu', 0, 0, 2.2] });
+  /* GTA Menyu: toxunma/seçim menyu səsi, qalan hadisələr San Andreas səs tembrindən qurulur */
+  function sa(t, rate, len, gain) { clip('sa', t, 0, len || 0.17, gain || 1.1, rate); }
+  mk({ id: 'gtamenu', t: 'GTA Menyu' }, 'GTA menyu və San Andreas səsləri bir paketdə', 0.12, 440, function () {}, function () {}, [440, 440, 440, 440]);
+  Object.assign(PACKS.gtamenu, {
+    tap: function (t) { clip('menu', t, 0, 0, 2.2); },
+    select: function (t) { clip('menu', t, 0, 0, 2.6); },
+    nav: function (t) { sa(t, 1); },
+    open: function (t) { sa(t, 1); sa(t + 0.09, 1.5); },
+    correct: function (t) { sa(t, 1); sa(t + 0.11, 1.26); sa(t + 0.22, 1.68); },
+    wrong: function (t) { sa(t, 0.63); sa(t + 0.2, 0.47); },
+    finish: function (t) { [1, 1.26, 1.5, 2].forEach(function (r, i) { sa(t + i * 0.12, r); }); },
+    tick: function (t) { sa(t, 1.7, 0.06, 0.7); },
+    error: function (t) { [0, 0.15, 0.3].forEach(function (d) { sa(t + d, 0.55, 0.08); }); },
+    blip: function (t, f) { sa(t, Math.max(0.6, Math.min(2.2, f / 440)), 0.07, 0.5); }
+  });
 
   /* ---------- Sərt / haker paketləri ---------- */
   function burst(t, n, gap, lo, hi, p) {
@@ -307,17 +309,13 @@
   PACKS.hacker.tap = function (t) { clack(t, 0.45); };
   PACKS.hacker.select = function (t) { clack(t, 0.4); burst(t + 0.03, 3, 0.028, 900, 2600, 0.09); };
   PACKS.hacker.open = function (t) { burst(t, 11, 0.024, 500, 3200, 0.08); voice('square', 1760, t + 0.28, 0.12, 0.1); };
-  mk({ id: 'cyber', t: 'Kiber Hücum' }, 'Kobud, ağır elektron zərbələr və həyəcan siqnalı', 0.16, 220,
-    function (f, t, d, p) { [-18, 18].forEach(function (det) { voice('sawtooth', f / 2, t, d, p * 0.55, { det: det, lp: 2200, a: 0.001 }); }); },
-    function (t, p) { kick(t, p * 1.3); hit(t, 0.08, p * 0.7, 1400, 'highpass', 0.7, { wet: 0.08 }); }, [220, 329.6, 440, 659.3]);
-  PACKS.cyber.tap = function (t) { voice('sawtooth', 320, t, 0.05, 0.2, { to: 90, lp: 2500, a: 0.001, wet: 0 }); clack(t, 0.25); };
-  PACKS.cyber.error = function (t) { [0, 0.18, 0.36].forEach(function (d) { voice('sawtooth', 620, t + d, 0.14, 0.18, { to: 310, lp: 1800 }); }); };
 
   var PACK_IDS = Object.keys(PACKS);
 
   /* ---------- Ayarlar ---------- */
   function norm(s) {
     s = s || {};
+    if (['gtasa', 'metro', 'console', 'cyber'].indexOf(s.pack) >= 0) s = Object.assign({}, s, { pack: 'gtamenu' });
     var v = Number(s.vol);
     return {
       pack: PACKS[s.pack] ? s.pack : DEFAULT.pack,

@@ -6,7 +6,7 @@
   const CATS = (window.EXAM && window.EXAM.categories) || [];
   const firebaseCfg = cfg.firebase;
   const REMOTE = !!(firebaseCfg && firebaseCfg.databaseURL && window.firebase && firebase.database);
-  const SOUND_PACKS = ['hacker', 'cyber', 'gtasa', 'gtamenu', 'coast', 'metro', 'neon', 'console', 'crystal', 'soft', 'digital', 'marine', 'arcade', 'aqua', 'harp', 'space'];
+  const SOUND_PACKS = ['hacker', 'gtamenu', 'coast', 'neon', 'crystal', 'soft', 'digital', 'marine', 'arcade', 'aqua', 'harp', 'space'];
   let st = blank();
   let status = REMOTE ? 'connecting' : 'local';
   /* Bölmələrin aktivliyi serverdən ilk cavab gələnə qədər MƏLUM DEYİL — o vaxta qədər heç bir girişə icazə verilmir */
