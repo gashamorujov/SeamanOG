@@ -35,19 +35,41 @@
   }
 
   const HIT = 300; /* möhürün kağıza dəydiyi an (ms) — CSS və səs ilə eynidir */
-  const seal = date => `<svg class="stp-ink" viewBox="0 0 200 200">
-    <defs><filter id="stp-f" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="3" seed="7" result="n"/>
-      <feDisplacementMap in="SourceGraphic" in2="n" scale="3.2" result="d"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.6 2.45" result="m"/><feComposite in="d" in2="m" operator="in" result="g"/><feTurbulence type="fractalNoise" baseFrequency=".028" numOctaves="2" seed="11" result="p"/><feColorMatrix in="p" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.6 2.25" result="pm"/><feComposite in="g" in2="pm" operator="in" result="i"/><feGaussianBlur in="i" stdDeviation="1.4" result="bl"/><feComponentTransfer in="bl" result="halo"><feFuncA type="linear" slope=".3"/></feComponentTransfer><feMerge><feMergeNode in="halo"/><feMergeNode in="i"/></feMerge></filter>
-      <path id="stp-t" d="M26 100a74 74 0 0 1 148 0"/><path id="stp-b" d="M18 100a82 82 0 0 0 164 0"/></defs>
-    <g filter="url(#stp-f)" fill="currentColor" font-family="Georgia, 'Times New Roman', serif" font-weight="700" text-anchor="middle">
-      <g fill="none" stroke="currentColor"><circle cx="100" cy="100" r="95" stroke-width="5"/><circle cx="100" cy="100" r="88" stroke-width="1.5"/><path d="M39.6 86a62 62 0 0 1 120.8 0M158.7 120a62 62 0 0 1-117.4 0" stroke-width="2"/></g>
-      <text font-size="13" letter-spacing="3"><textPath href="#stp-t" startOffset="50%">SEAMANOG</textPath></text>
-      <text font-size="10" letter-spacing="1.5"><textPath href="#stp-b" startOffset="50%">NOTICE TO MARINERS</textPath></text>
-      <text x="100" y="78" font-size="30">⚓︎</text>
-      <rect x="14" y="86" width="172" height="34" rx="4" fill="none" stroke="currentColor" stroke-width="3.5"/>
-      <text x="100" y="110" font-size="20" textLength="156" lengthAdjust="spacingAndGlyphs">TƏSDİQ EDİLDİ</text>
-      <text x="100" y="142" font-size="13" letter-spacing="1">${date}</text></g></svg>`;
-  const stampHTML = date => `<div class="stp" aria-hidden="true"><div class="stp-shadow"></div>${seal(date)}</div>`;
+  /* Möhür bir dəfə canvas-a çəkilir; animasiya zamanı yalnız transform/opacity dəyişir */
+  function makeStamp(date, color) {
+    const wrap = document.createElement('div');
+    wrap.className = 'stp'; wrap.setAttribute('aria-hidden', 'true');
+    wrap.innerHTML = '<div class="stp-shadow"></div>';
+    const cv = document.createElement('canvas'), k = Math.min(window.devicePixelRatio || 1, 2) * 154 / 200;
+    cv.className = 'stp-ink'; cv.width = cv.height = Math.round(200 * k); wrap.appendChild(cv);
+    const c = cv.getContext('2d'); if (!c) return wrap;
+    c.scale(k, k); c.fillStyle = c.strokeStyle = color; c.textAlign = 'center';
+    const font = s => { c.font = '700 ' + s + 'px Georgia, serif'; };
+    const ring = (r, w, a0, a1) => { c.lineWidth = w; c.beginPath(); c.arc(100, 100, r, a0 || 0, a1 || Math.PI * 2); c.stroke(); };
+    ring(95, 5); ring(88, 1.5); ring(62, 2, Math.PI * 1.07, Math.PI * 1.93); ring(62, 2, Math.PI * .1, Math.PI * .9);
+    const arc = (text, r, top) => {
+      const w = [...text].map(ch => c.measureText(ch).width + 2), dir = top ? 1 : -1;
+      let a = (top ? -Math.PI / 2 : Math.PI / 2) - dir * w.reduce((s, x) => s + x, 0) / r / 2;
+      [...text].forEach((ch, i) => {
+        a += dir * w[i] / r / 2;
+        c.save(); c.translate(100 + r * Math.cos(a), 100 + r * Math.sin(a)); c.rotate(a + dir * Math.PI / 2); c.fillText(ch, 0, 0); c.restore();
+        a += dir * w[i] / r / 2;
+      });
+    };
+    font(13); arc('SEAMANOG', 72, true);
+    font(10); arc('NOTICE TO MARINERS', 82, false);
+    font(30); c.fillText('⚓︎', 100, 78);
+    c.lineWidth = 3.5; c.strokeRect(14, 86, 172, 34);
+    font(20); c.fillText('TƏSDİQ EDİLDİ', 100, 110, 156);
+    font(13); c.fillText(date, 100, 142);
+    /* rezin möhür dənəvərliyi */
+    c.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 1100; i++) {
+      c.globalAlpha = .3 + Math.random() * .6;
+      c.fillRect(Math.random() * 200, Math.random() * 200, .6 + Math.random() * 1.6, .6 + Math.random() * 1.6);
+    }
+    return wrap;
+  }
   let box = null, boxId = '', busy = false, guard = null, held = [];
   const cfg = window.APP_CONFIG || {};
   const hold = el => { if (el !== box && el.nodeType === 1 && !el.inert) { el.inert = true; held.push(el); } };
@@ -76,6 +98,7 @@
     box.id = 'mariners'; box.innerHTML = card(n, false);
     const host = box, ok = host.querySelector('.mn-ok'), mn = host.querySelector('.mn');
     document.body.appendChild(host); document.body.classList.add('mn-lock');
+    const stamp = makeStamp(dateOf({ ts: Date.now() }), getComputedStyle(mn.querySelector('.mn-slot')).color);
     [...document.body.children].forEach(hold);
     guard = new MutationObserver(l => l.forEach(m => m.addedNodes.forEach(hold))); guard.observe(document.body, { childList: true });
     window.addEventListener('keydown', keys, true);
@@ -87,7 +110,7 @@
       mn.classList.add('confirmed', 'stamping');
       const slot = mn.querySelector('.mn-slot');
       slot.scrollIntoView({ block: 'nearest' });
-      slot.insertAdjacentHTML('beforeend', stampHTML(dateOf({ ts: Date.now() })));
+      slot.appendChild(stamp);
       if (SFX.stamp) SFX.stamp(HIT / 1000);
       setTimeout(() => { if (navigator.vibrate && (!SFX.config || SFX.config.vibe)) navigator.vibrate(45); }, HIT);
       setTimeout(() => host.classList.add('out'), 1900);

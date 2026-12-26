@@ -236,6 +236,83 @@
       error: function (t) { voice('square', 110, t, 0.1, 0.12, { lp: 900, a: 0.002, wet: 0 }); voice('square', 98, t + 0.13, 0.16, 0.12, { lp: 800, a: 0.002, wet: 0 }); }
     }
   };
+
+  /* ---------- Orijinal oyun üslublu paketlər ---------- */
+  function each(t, list, step, fn) { list.forEach(function (f, i) { fn(f, t + i * step); }); }
+  function mk(name, desc, wet, bf, lead, drum, m) {
+    var n = function (t, list, step, dur, peak) { each(t, list, step, function (f, at) { lead(f, at, dur, peak); }); };
+    PACKS[name.id] = {
+      name: name.t, desc: desc, wet: wet, bf: bf, oct: 1.4,
+      blip: function (t, f) { lead(f, t, 0.08, 0.08); },
+      tap: function (t) { hit(t, 0.018, 0.12, 3800, 'bandpass', 2, { wet: 0 }); lead(m[0], t, 0.05, 0.09); },
+      select: function (t) { drum(t, 0.35); n(t, [m[1], m[2]], 0.055, 0.12, 0.16); },
+      nav: function (t) { hit(t, 0.12, 0.07, 700, 'bandpass', 1, { to: 3200, a: 0.05 }); lead(m[1], t + 0.03, 0.09, 0.1); },
+      open: function (t) { drum(t, 0.45); n(t, [m[0], m[2], m[3]], 0.075, 0.22, 0.16); },
+      correct: function (t) { drum(t, 0.4); n(t, [m[1], m[2], m[3], m[3] * 1.5], 0.08, 0.3, 0.18); },
+      wrong: function (t) { drum(t, 0.55); n(t, [m[0] * 0.75, m[0] * 0.707, m[0] / 2], 0.14, 0.32, 0.2); },
+      finish: function (t) { n(t, [m[0], m[1], m[2]], 0.13, 0.25, 0.18); drum(t + 0.42, 0.8); n(t + 0.42, [m[1], m[2], m[3]], 0, 1.2, 0.13); },
+      tick: function (t) { hit(t, 0.014, 0.14, 2800, 'bandpass', 5, { wet: 0 }); },
+      error: function (t) { n(t, [m[0] / 2, m[0] / 2], 0.14, 0.11, 0.22); }
+    };
+  }
+  function kick(t, p) { voice('sine', 130, t, 0.22, p, { to: 42, a: 0.001, wet: 0.02 }); }
+  mk({ id: 'coast', t: 'Qərb Sahili' }, '90-lar küçə oyunu: sürüşən sintezator və dərin bas', 0.14, 440,
+    function (f, t, d, p) { voice('square', f * 0.94, t, d, p * 0.45, { to: f, slideT: 0.25, lp: 2400 }); voice('sine', f / 2, t, d, p); },
+    function (t, p) { kick(t, p); hit(t + 0.02, 0.09, p * 0.4, 1600, 'bandpass', 1); }, [392, 466.2, 587.3, 784]);
+  mk({ id: 'metro', t: 'Gecə Metropolu' }, 'Kinematik şəhər: tünd mis alətlər və ağır zərbə', 0.34, 330,
+    function (f, t, d, p) { [-9, 9].forEach(function (det) { voice('sawtooth', f / 2, t, d * 1.4, p * 0.4, { det: det, lp: 1100, a: 0.02 }); }); fm(f, t, d, p * 0.6, 1, 1.2); },
+    function (t, p) { kick(t, p * 1.2); hit(t, 0.3, p * 0.3, 220, 'lowpass', 0.8, { wet: 0.2 }); }, [293.7, 349.2, 440, 587.3]);
+  mk({ id: 'neon', t: 'Neon Sürət' }, '80-lər sintveyv: parlaq arpeciolar', 0.26, 523,
+    function (f, t, d, p) { voice('triangle', f, t, d, p); voice('sawtooth', f, t, d, p * 0.25, { det: 12, lp: 3000 }); },
+    function (t, p) { kick(t, p * 0.8); }, [523.3, 659.3, 830.6, 1046.5]);
+  mk({ id: 'console', t: 'Konsol Menyu' }, 'Müasir oyun konsolu: yığcam və təmiz seçim səsləri', 0.1, 660,
+    function (f, t, d, p) { voice('sine', f, t, d, p, { a: 0.003 }); voice('sine', f * 3, t, d * 0.3, p * 0.12); },
+    function (t, p) { kick(t, p * 0.4); }, [660, 880, 990, 1320]);
+  /* ---------- Fayl səsləri (js/gta-sfx.js) ---------- */
+  var clips = {};
+  function clip(id, t, from, len, gain) {
+    function go(buf) {
+      var src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = buf; g.gain.value = gain; src.connect(g); dest(g, 0);
+      src.start(Math.max(t, ctx.currentTime), from || 0, len || buf.duration);
+    }
+    var c = clips[id];
+    if (c && c.duration) return go(c);
+    if (!window.GTA_SFX) return;
+    if (!c) c = clips[id] = new Promise(function (ok, no) {
+      var bin = atob(window.GTA_SFX[id]), a = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+      ctx.decodeAudioData(a.buffer, ok, no);
+    }).then(function (buf) { return (clips[id] = buf); });
+    c.then(go).catch(function () {});
+  }
+  function filePack(id, name, lead, drum, notes, parts) {
+    mk({ id: id, t: name }, 'Sizin menyu səsiniz, qalan effektlər sintez', 0.12, 440, lead, drum, notes);
+    Object.keys(parts).forEach(function (ev) { var p = parts[ev]; PACKS[id][ev] = function (t) { clip(p[0], t, p[1], p[2], p[3]); }; });
+  }
+  function warm(f, t, d, p) { voice('triangle', f, t, d, p); voice('sine', f / 2, t, d, p * 0.6); }
+  filePack('gtasa', 'GTA San Andreas', warm, kick, [349.2, 440, 523.3, 698.5],
+    { tap: ['sa', 0.185, 0.13, 0.9], select: ['sa', 0.44, 0.39, 0.9], nav: ['sa', 0.93, 0.14, 0.9], open: ['sa', 1.18, 0.18, 0.9] });
+  filePack('gtamenu', 'GTA Menyu', function (f, t, d, p) { fm(f, t, d, p * 0.8, 1, 0.8); }, kick, [293.7, 370, 440, 587.3],
+    { tap: ['menu', 0, 0, 2.2], select: ['menu', 0, 0, 2.6], nav: ['menu', 0, 0, 2.2] });
+
+  /* ---------- Sərt / haker paketləri ---------- */
+  function burst(t, n, gap, lo, hi, p) {
+    for (var i = 0; i < n; i++) voice('square', lo + Math.random() * (hi - lo), t + i * gap, gap * 0.8, p, { a: 0.001, lp: 5200, wet: 0.02 });
+  }
+  function clack(t, p) { hit(t, 0.012, p, 2600, 'bandpass', 3, { wet: 0 }); hit(t + 0.018, 0.02, p * 0.6, 900, 'bandpass', 2, { wet: 0 }); }
+  mk({ id: 'hacker', t: 'Haker Terminalı' }, 'Klaviatura tıqqıltısı, data axını, giriş siqnalı', 0.08, 600,
+    function (f, t, d, p) { voice('square', f, t, d * 0.7, p * 0.5, { a: 0.001, lp: 4200 }); },
+    function (t, p) { clack(t, p); }, [440, 880, 1174.7, 1760]);
+  PACKS.hacker.tap = function (t) { clack(t, 0.45); };
+  PACKS.hacker.select = function (t) { clack(t, 0.4); burst(t + 0.03, 3, 0.028, 900, 2600, 0.09); };
+  PACKS.hacker.open = function (t) { burst(t, 11, 0.024, 500, 3200, 0.08); voice('square', 1760, t + 0.28, 0.12, 0.1); };
+  mk({ id: 'cyber', t: 'Kiber Hücum' }, 'Kobud, ağır elektron zərbələr və həyəcan siqnalı', 0.16, 220,
+    function (f, t, d, p) { [-18, 18].forEach(function (det) { voice('sawtooth', f / 2, t, d, p * 0.55, { det: det, lp: 2200, a: 0.001 }); }); },
+    function (t, p) { kick(t, p * 1.3); hit(t, 0.08, p * 0.7, 1400, 'highpass', 0.7, { wet: 0.08 }); }, [220, 329.6, 440, 659.3]);
+  PACKS.cyber.tap = function (t) { voice('sawtooth', 320, t, 0.05, 0.2, { to: 90, lp: 2500, a: 0.001, wet: 0 }); clack(t, 0.25); };
+  PACKS.cyber.error = function (t) { [0, 0.18, 0.36].forEach(function (d) { voice('sawtooth', 620, t + d, 0.14, 0.18, { to: 310, lp: 1800 }); }); };
+
   var PACK_IDS = Object.keys(PACKS);
 
   /* ---------- Ayarlar ---------- */
@@ -248,7 +325,15 @@
       ui: s.ui !== false, answer: s.answer !== false, tick: s.tick !== false, vibe: s.vibe !== false
     };
   }
-  function configure(s) { cfg = norm(s); if (master) master.gain.value = cfg.vol / 100 * 1.25; }
+  /* istifadəçinin öz seçimi admin ayarının üstündən tətbiq olunur */
+  var USER = 'seamanog_sound_user', user = {}, base = {};
+  try { user = JSON.parse(localStorage.getItem(USER)) || {}; } catch (e) {}
+  function configure(s) { base = s || {}; cfg = norm(Object.assign({}, base, user)); if (master) master.gain.value = cfg.vol / 100 * 1.25; }
+  function choose(patch) {
+    user = patch ? Object.assign(user, patch) : {};
+    try { localStorage.setItem(USER, JSON.stringify(user)); } catch (e) {}
+    configure(base);
+  }
 
   /* ---------- Çalma ---------- */
   function run(pack, name, force) {
@@ -264,7 +349,7 @@
     run(cfg.pack, name, false);
   }
   /* Admin üçün sınaq: istifadəçi səsi söndürsə də, kateqoriya bağlı olsa da çalır */
-  function preview(pack, name) { run(pack || cfg.pack, name, true); }
+  function preview(pack, name) { lastPlay = performance.now(); run(pack || cfg.pack, name, true); }
 
   /* ---------- Nəticə səsi ----------
      Faiz halqası dolarkən (countUp ilə eyni ease-out əyrisi) yüksələn zərbələr çalınır,
@@ -377,7 +462,7 @@
   window.SFX = {
     play: play, stamp: stamp, preview: preview, result: result, previewResult: previewResult, vibrate: vibrate,
     get enabled() { return enabled; },
-    setEnabled: setEnabled, configure: configure,
+    setEnabled: setEnabled, configure: configure, choose: choose,
     get config() { return Object.assign({}, cfg); },
     defaults: DEFAULT, normalize: norm,
     packs: PACK_IDS.map(function (id) { return { id: id, name: PACKS[id].name, desc: PACKS[id].desc }; }),

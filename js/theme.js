@@ -9,11 +9,11 @@
   var DEFAULT = 'blue';
   var SVG = function (p) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>'; };
   var THEMES = [
-    { id: 'day', name: 'Day', desc: 'İşıqlı görünüş', color: '#eef3f8',
+    { id: 'day', name: 'Day', desc: 'İşıqlı görünüş', color: '#deeef2',
       icon: SVG('<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>') },
     { id: 'night', name: 'Night', desc: 'Qaranlıq, gözə rahat', color: '#07090c',
       icon: SVG('<path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8z"/>') },
-    { id: 'blue', name: 'Blue', desc: 'Okean göyü', color: '#0a2438',
+    { id: 'blue', name: 'Blue', desc: 'Okean göyü', color: '#08182b',
       icon: SVG('<path d="M12 3.2c3.4 4 5.8 7 5.8 10.1a5.8 5.8 0 0 1-11.6 0C6.2 10.2 8.6 7.2 12 3.2z"/><path d="M9.3 13.8a2.8 2.8 0 0 0 2.1 2.5"/>') }
   ];
   var byId = {}; THEMES.forEach(function (t) { byId[t.id] = t; });

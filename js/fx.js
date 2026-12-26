@@ -1,28 +1,11 @@
 /* SeamanOG — Kreativ toxunma animasiyaları.
-   Ripple, hissəcik partlaması, konfetti, 3D tilt və maqnit düymələr.
+   Hissəcik partlaması, konfetti və scroll animasiyası.
    Xüsusi kursor yoxdur — sadə, donmadan işləyən interfeys (performans prioritetdir).
    prefers-reduced-motion aktivdirsə bütün animasiyalar söndürülür. */
 (function () {
   'use strict';
   var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var FINE = window.matchMedia && matchMedia('(pointer: fine)').matches;
-
-  /* ---------- Ripple (toxunma dalğası) ---------- */
-  var RIPPLE_SEL = '.btn, .tab, .opt, .cat, .topic, .pal button, .sw, .seg button, .adm-nav button, .mat .btn, .theme-btn, .theme-opt, .theme-seg button';
-  document.addEventListener('pointerdown', function (e) {
-    if (REDUCED) return;
-    var el = e.target.closest && e.target.closest(RIPPLE_SEL);
-    if (!el || el.disabled) return;
-    var r = el.getBoundingClientRect();
-    var d = Math.max(r.width, r.height) * 2.1;
-    var s = document.createElement('span');
-    s.className = 'ripple';
-    s.style.width = s.style.height = d + 'px';
-    s.style.left = (e.clientX - r.left - d / 2) + 'px';
-    s.style.top = (e.clientY - r.top - d / 2) + 'px';
-    el.appendChild(s);
-    setTimeout(function () { s.remove(); }, 650);
-  }, { passive: true });
 
   /* ---------- Hissəcik sistemi (canvas) ---------- */
   var cv = null, cx = null, parts = [], raf = null;
@@ -100,55 +83,6 @@
     burst(r.left + r.width / 2, r.top + r.height / 2, 26, okPalette());
   });
 
-  /* ---------- 3D tilt (kartlar) — rAF ilə idarə olunur, donmur ---------- */
-  function initTilt() {
-    if (!FINE || REDUCED) return;
-    var pending = null, scheduled = false;
-    var apply = function () {
-      scheduled = false;
-      if (!pending) return;
-      var e = pending; pending = null;
-      var el = e.target.closest && e.target.closest('.cat');
-      document.querySelectorAll('.cat.tilting').forEach(function (c) { if (c !== el) { c.classList.remove('tilting'); c.style.transform = ''; } });
-      if (!el) return;
-      var r = el.getBoundingClientRect();
-      var px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
-      el.classList.add('tilting');
-      el.style.transform = 'perspective(800px) rotateY(' + (px * 7) + 'deg) rotateX(' + (-py * 7) + 'deg) translateY(-4px)';
-    };
-    document.addEventListener('mousemove', function (e) {
-      pending = e;
-      if (!scheduled) { scheduled = true; requestAnimationFrame(apply); }
-    }, { passive: true });
-    document.addEventListener('mouseleave', function () {
-      document.querySelectorAll('.cat.tilting').forEach(function (c) { c.classList.remove('tilting'); c.style.transform = ''; });
-    });
-  }
-
-  /* ---------- Maqnit düymələr — rAF ilə idarə olunur ---------- */
-  function initMagnetic() {
-    if (!FINE || REDUCED) return;
-    var pending = null, scheduled = false;
-    var apply = function () {
-      scheduled = false;
-      if (!pending) return;
-      var e = pending; pending = null;
-      var el = e.target.closest && e.target.closest('.btn.pri, .tab');
-      if (!el) return;
-      var r = el.getBoundingClientRect();
-      var px = (e.clientX - (r.left + r.width / 2)) * 0.18, py = (e.clientY - (r.top + r.height / 2)) * 0.28;
-      el.style.transform = 'translate(' + px + 'px,' + py + 'px)';
-    };
-    document.addEventListener('mousemove', function (e) {
-      pending = e;
-      if (!scheduled) { scheduled = true; requestAnimationFrame(apply); }
-    }, { passive: true });
-    document.addEventListener('mouseout', function (e) {
-      var el = e.target.closest && e.target.closest('.btn.pri, .tab');
-      if (el && !el.contains(e.relatedTarget)) el.style.transform = '';
-    });
-  }
-
   /* ---------- Scroll reveal ---------- */
   function initReveal() {
     if (REDUCED || !('IntersectionObserver' in window)) return;
@@ -165,7 +99,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    initTilt(); initMagnetic(); initReveal();
+    initReveal();
   });
 
   window.FX = { burst: burst, confetti: confetti, okColors: okPalette };
