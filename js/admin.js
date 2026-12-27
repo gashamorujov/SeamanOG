@@ -303,18 +303,11 @@ function sections(am) {
 
 /* ---------- Səslər ---------- */
 const PACK_ART = {
-  coast: ['#fde68a', '#fb923c', '<path d="M3 12h2M7 7v10M11 4v16M15 8v8M19 10v4"/>'],
-  neon: ['#f0abfc', '#22d3ee', '<path d="M3 12h2M7 7v10M11 4v16M15 8v8M19 10v4"/>'],
-  hacker: ['#86efac', '#22c55e', '<path d="M5 8l4 4-4 4M12 17h7"/>'],
   gtamenu: ['#e2e8f0', '#94a3b8', '<path d="M3 12h2M7 7v10M11 4v16M15 8v8M19 10v4"/>'],
   crystal: ['#7dd3fc', '#38bdf8', '<path d="M12 3l6 6-6 12L6 9z"/><path d="M6 9h12M9 3l-3 6 6 12M15 3l3 6-6 12"/>'],
   soft: ['#fcd9a8', '#f5b942', '<circle cx="12" cy="12" r="3.2"/><path d="M5.5 8.5a8 8 0 0 0 0 7M18.5 8.5a8 8 0 0 1 0 7M2.8 6.5a12 12 0 0 0 0 11M21.2 6.5a12 12 0 0 1 0 11"/>'],
-  digital: ['#86efac', '#2dd4bf', '<path d="M3 12h3l2-6 4 12 3-9 2 3h4"/>'],
   marine: ['#93c5fd', '#3b82f6', '<path d="M12 3v3M8 8h8l-1 7a3 3 0 0 1-6 0zM5 20c2 0 2-1.5 3.5-1.5S11 20 12.5 20s2.5-1.5 4-1.5S18 20 20 20"/>'],
-  arcade: ['#f0abfc', '#a855f7', '<rect x="3" y="8" width="18" height="9" rx="3"/><path d="M8 10.5v4M6 12.5h4M15.5 11.5h.01M17.5 13.5h.01"/>'],
   aqua: ['#67e8f9', '#0ea5e9', '<path d="M12 3.5c3 3.8 5.5 6.6 5.5 9.8a5.5 5.5 0 0 1-11 0c0-3.2 2.5-6 5.5-9.8z"/><path d="M9.5 14a2.8 2.8 0 0 0 2.5 2"/>'],
-  harp: ['#fde68a', '#f59e0b', '<path d="M7 3c5 0 10 2 10 7 0 4-3 7-7 11V3zM7 3v18M10 7.5l7 1.5M10 12l6.2.6M10 16.5l4-1"/>'],
-  space: ['#a5b4fc', '#6366f1', '<circle cx="12" cy="12" r="3.2"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(-25 12 12)"/><path d="M19 4.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z"/>']
 };
 let sndDemo = null;
 function sound(am) {
@@ -327,7 +320,7 @@ function sound(am) {
     ['tick', 'Taymer tik-taki', 'İmtahanın son 10 saniyəsində'],
     ['vibe', 'Vibrasiya (telefon)', 'Cavab verəndə yüngül titrəmə']
   ];
-  S.packs.forEach(p => { PACK_ART[p.id] = PACK_ART[p.id] || PACK_ART.digital; });
+  S.packs.forEach(p => { PACK_ART[p.id] = PACK_ART[p.id] || PACK_ART.crystal; });
   am.innerHTML = `<h1>Səslər</h1><p class="sub">Bütün istifadəçilər üçün səs paketi və səviyyəsi. Dəyişikliklər dərhal, səhifə yenilənmədən tətbiq olunur.</p>
   <h2>Səs paketi</h2>
   <div class="snd-packs" role="radiogroup" aria-label="Səs paketi">${S.packs.map(p => `

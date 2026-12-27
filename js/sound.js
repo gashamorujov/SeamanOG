@@ -1,15 +1,12 @@
 /* SeamanOG — Peşəkar səs sistemi (Web Audio API).
    Xarici səs faylı tələb etmir: bütün səslər brauzerdə sintez olunur.
 
-   8 SƏS PAKETİ (admin paneldə “Səslər” bölməsindən dəyişir, bütün istifadəçilərə dərhal tətbiq olunur):
+   5 SƏS PAKETİ (admin paneldə “Səslər” bölməsindən dəyişir, bütün istifadəçilərə dərhal tətbiq olunur):
      crystal  — Kristal: şüşə kimi təmiz, parlaq zənglər
      soft     — Yumşaq: marimba/taxta tonları, çox sakit
-     digital  — Rəqəmsal: müasir, kəskin interfeys səsləri
      marine   — Dəniz: gəmi zəngi, sonar və duman buynuzu
-     arcade   — Arcade: 8-bit oyun səsləri, sikkə və güc artımı
      aqua     — Aqua: su damcıları və qabarcıqlar
-     harp     — Arfa: simli alətin zərif tellərinin səsi
-     space    — Kosmos: lazer, portal və ulduz gəmisi interfeysi
+     gtamenu  — GTA Menyu
    Hər paketdə eyni hadisələr var: tap, select, nav, open, correct, wrong, finish, tick, error.
    NƏTİCƏ SƏSİ: SFX.result(faiz, ms) — faiz halqası dolarkən səs eyni əyri ilə yüksəlir, dolanda isə nəticənin
    səviyyəsinə (90+ / 75+ / 50+ / aşağı) uyğun final səsi çalınır.
@@ -22,7 +19,8 @@
   'use strict';
   var KEY = 'seamanog_sound';
   var DEFAULT = { pack: 'crystal', vol: 80, ui: true, answer: true, tick: true, vibe: true };
-  var CAT = { tap: 'ui', select: 'ui', nav: 'ui', open: 'ui', correct: 'answer', wrong: 'answer', finish: 'answer', error: 'answer', tick: 'tick', result: 'answer' };
+  var CAT = { tap: 'ui', select: 'ui', nav: 'ui', open: 'ui', correct: 'answer', wrong: 'answer', finish: 'answer', error: 'answer', tick: 'tick', go: 'tick', mode: 'ui', pick: 'ui', next: 'ui', prev: 'ui', start: 'ui', result: 'answer' };
+  var FALLBACK = { mode: 'select', pick: 'select', next: 'nav', prev: 'nav', start: 'open' };
   var enabled = true;
   try { enabled = localStorage.getItem(KEY) !== 'off'; } catch (e) {}
   var cfg = Object.assign({}, DEFAULT);
@@ -120,16 +118,7 @@
     hit(t, 0.012, peak * 0.5, f * 4, 'highpass', 0.8, { wet: 0 });
   }
 
-  /* Arfa / simli alət: əsas ton + zəifləyən üst tonlar */
-  function pluck(f, t, dur, peak, o) {
-    var w = o && o.wet;
-    voice('sine', f, t, dur, peak, { a: 0.002, wet: w });
-    voice('triangle', f * 2, t, dur * 0.55, peak * 0.3, { a: 0.001, wet: w });
-    voice('sine', f * 3, t, dur * 0.3, peak * 0.12, { a: 0.001, wet: w });
-    hit(t, 0.015, peak * 0.3, f * 2, 'bandpass', 1.5, { wet: 0 });
-  }
-
-  /* ---------- 8 səs paketi ---------- */
+  /* ---------- 5 səs paketi ---------- */
   var PACKS = {
     crystal: {
       name: 'Crystal', desc: 'Şüşə kimi təmiz, parlaq zənglər', wet: 0.24, bf: 740, oct: 1.5,
@@ -157,44 +146,18 @@
       tick: function (t) { voice('sine', 1250, t, 0.03, 0.14, { a: 0.001, wet: 0 }); hit(t, 0.012, 0.06, 2400, 'bandpass', 3, { wet: 0 }); },
       error: function (t) { wood(185, t, 0.24, 0.3, { wet: 0.04 }); wood(185, t + 0.14, 0.3, 0.3, { wet: 0.04 }); }
     },
-    digital: {
-      name: 'Digital', desc: 'Müasir, kəskin interfeys səsləri', wet: 0.06, bf: 440, oct: 1.7,
-      blip: function (t, f) { voice('triangle', f, t, 0.05, 0.1, { a: 0.002 }); voice('square', f * 2, t, 0.02, 0.025, { lp: 5000, a: 0.001, wet: 0 }); },
-      tap: function (t) { voice('square', 1900, t, 0.022, 0.07, { lp: 6000, a: 0.001, wet: 0 }); hit(t, 0.012, 0.1, 4800, 'highpass', 0.7, { wet: 0 }); },
-      select: function (t) { voice('triangle', 1200, t, 0.06, 0.17, { a: 0.002 }); voice('triangle', 1800, t + 0.05, 0.09, 0.17, { a: 0.002 }); },
-      nav: function (t) { voice('sine', 560, t, 0.07, 0.15, { to: 960 }); },
-      open: function (t) { [660, 990, 1320].forEach(function (f, i) { voice('triangle', f, t + i * 0.05, 0.1, 0.16, { a: 0.002 }); }); },
-      correct: function (t) { [1046.5, 1318.5, 1568, 2093].forEach(function (f, i) { voice('triangle', f, t + i * 0.055, 0.18, 0.18, { a: 0.002 }); voice('sawtooth', f, t + i * 0.055, 0.1, 0.04, { lp: 3000, a: 0.002 }); }); },
-      wrong: function (t) { voice('sawtooth', 190, t, 0.2, 0.2, { to: 120, lp: 700, wet: 0.03 }); voice('sawtooth', 150, t + 0.14, 0.24, 0.2, { to: 90, lp: 600, wet: 0.03 }); },
-      finish: function (t) { [523.3, 659.3, 784, 1046.5, 1318.5].forEach(function (f, i) { voice('square', f, t + i * 0.08, 0.22, 0.09, { lp: 3200, a: 0.003 }); voice('triangle', f * 2, t + i * 0.08, 0.2, 0.08, { a: 0.003 }); }); },
-      tick: function (t) { voice('square', 3000, t, 0.012, 0.06, { lp: 7000, a: 0.001, wet: 0 }); },
-      error: function (t) { voice('sawtooth', 170, t, 0.1, 0.16, { lp: 800, wet: 0 }); voice('sawtooth', 170, t + 0.14, 0.14, 0.16, { lp: 800, wet: 0 }); }
-    },
     marine: {
       name: 'Marine', desc: 'Gəmi zəngi, sonar və duman buynuzu', wet: 0.3, bf: 520, oct: 1.3,
       blip: function (t, f) { voice('sine', f, t, 0.16, 0.1, { a: 0.003 }); voice('sine', f * 2.01, t, 0.07, 0.03, { a: 0.002 }); },
       tap: function (t) { metal(1760, t, 0.12, 0.1, { wet: 0.08 }); },
       select: function (t) { voice('sine', 1040, t, 0.34, 0.2, { a: 0.003 }); voice('sine', 1040, t + 0.13, 0.3, 0.07, { a: 0.003 }); },
       nav: function (t) { voice('sine', 420, t, 0.09, 0.2, { to: 900, a: 0.002, wet: 0.12 }); hit(t, 0.05, 0.03, 2400, 'bandpass', 2, { wet: 0 }); },
-      open: function (t) { metal(660, t, 0.6, 0.2); },
-      correct: function (t) { metal(880, t, 0.7, 0.22); metal(1318.5, t + 0.16, 0.8, 0.2); },
-      wrong: function (t) { voice('sawtooth', 98, t, 0.5, 0.22, { lp: 380, a: 0.06, wet: 0.2 }); voice('sawtooth', 147, t, 0.5, 0.14, { lp: 380, a: 0.06, wet: 0.2, det: 6 }); },
+      open: function (t) { this.nav(t); },
+      correct: function (t) { voice('sine', 660, t, 0.14, 0.18, { a: 0.006 }); voice('sine', 990, t + 0.09, 0.26, 0.18, { a: 0.006 }); },
+      wrong: function (t) { voice('sine', 330, t, 0.16, 0.2, { a: 0.008 }); voice('sine', 247, t + 0.11, 0.28, 0.2, { a: 0.008 }); },
       finish: function (t) { [0, 0.2, 0.4].forEach(function (d, i) { metal(784 * [1, 1.25, 1.5][i], t + d, 0.9, 0.2); }); voice('sine', 1568, t + 0.8, 0.9, 0.18, { a: 0.005 }); },
       tick: function (t) { voice('sine', 1500, t, 0.03, 0.1, { a: 0.001, wet: 0.1 }); },
-      error: function (t) { voice('sawtooth', 110, t, 0.3, 0.2, { lp: 340, a: 0.04, wet: 0.15 }); }
-    },
-    arcade: {
-      name: 'Arcade', desc: '8-bit oyun səsləri, sikkə və güc artımı', wet: 0.04, bf: 330, oct: 2,
-      blip: function (t, f) { voice('square', f, t, 0.055, 0.07, { lp: 5200, a: 0.001, wet: 0 }); },
-      tap: function (t) { voice('square', 880, t, 0.04, 0.09, { to: 1320, lp: 6000, a: 0.001, wet: 0 }); },
-      select: function (t) { voice('square', 988, t, 0.05, 0.1, { lp: 6000, a: 0.001, wet: 0 }); voice('square', 1319, t + 0.05, 0.08, 0.1, { lp: 6000, a: 0.001, wet: 0 }); },
-      nav: function (t) { voice('square', 440, t, 0.07, 0.09, { to: 880, slideT: 0.8, lp: 5000, a: 0.001, wet: 0 }); },
-      open: function (t) { [523.3, 659.3, 784, 1046.5].forEach(function (f, i) { voice('square', f, t + i * 0.045, 0.06, 0.09, { lp: 5500, a: 0.001, wet: 0 }); }); },
-      correct: function (t) { voice('square', 988, t, 0.07, 0.12, { lp: 6000, a: 0.001, wet: 0 }); voice('square', 1319, t + 0.07, 0.34, 0.12, { lp: 6000, a: 0.001, wet: 0.05 }); voice('triangle', 2637, t + 0.07, 0.2, 0.05, { a: 0.001, wet: 0 }); },
-      wrong: function (t) { voice('square', 262, t, 0.22, 0.13, { to: 82, lp: 1800, a: 0.002, wet: 0 }); voice('sawtooth', 131, t, 0.22, 0.09, { to: 55, lp: 700, a: 0.002, wet: 0 }); },
-      finish: function (t) { [523.3, 659.3, 784, 1046.5, 784, 1046.5, 1319].forEach(function (f, i) { voice('square', f, t + i * 0.075, i === 6 ? 0.45 : 0.08, 0.1, { lp: 5500, a: 0.001, wet: i === 6 ? 0.06 : 0 }); }); },
-      tick: function (t) { voice('square', 1600, t, 0.02, 0.05, { lp: 6000, a: 0.001, wet: 0 }); },
-      error: function (t) { voice('square', 196, t, 0.09, 0.12, { lp: 1500, a: 0.001, wet: 0 }); voice('square', 147, t + 0.11, 0.16, 0.12, { lp: 1200, a: 0.001, wet: 0 }); }
+      error: function (t) { voice('sine', 294, t, 0.1, 0.2, { a: 0.006 }); voice('sine', 294, t + 0.14, 0.16, 0.2, { a: 0.006 }); }
     },
     aqua: {
       name: 'Aqua', desc: 'Su damcıları və yumşaq qabarcıqlar', wet: 0.22, bf: 420, oct: 1.7,
@@ -209,59 +172,9 @@
       tick: function (t) { voice('sine', 1500, t, 0.03, 0.12, { to: 1900, a: 0.001, wet: 0.05 }); },
       error: function (t) { voice('sine', 300, t, 0.14, 0.22, { to: 180, a: 0.003 }); voice('sine', 260, t + 0.15, 0.18, 0.22, { to: 140, a: 0.003 }); }
     },
-    harp: {
-      name: 'Arfa', desc: 'Zərif simli alət: arfa tellərinin səsi', wet: 0.3, bf: 392, oct: 1.7,
-      blip: function (t, f) { pluck(f, t, 0.35, 0.11); },
-      tap: function (t) { pluck(1318.5, t, 0.16, 0.14); },
-      select: function (t) { pluck(987.8, t, 0.3, 0.2); pluck(1318.5, t + 0.06, 0.3, 0.14); },
-      nav: function (t) { pluck(784, t, 0.18, 0.15); },
-      open: function (t) { [523.3, 659.3, 784, 1046.5].forEach(function (f, i) { pluck(f, t + i * 0.055, 0.5, 0.18); }); },
-      correct: function (t) { [784, 987.8, 1174.7, 1568].forEach(function (f, i) { pluck(f, t + i * 0.065, 0.7, 0.2); }); },
-      wrong: function (t) { pluck(220, t, 0.5, 0.3, { wet: 0.12 }); pluck(207.7, t + 0.12, 0.55, 0.28, { wet: 0.12 }); },
-      finish: function (t) { [392, 523.3, 659.3, 784, 1046.5, 1318.5, 1568, 2093].forEach(function (f, i) { pluck(f, t + i * 0.07, 0.9 - i * 0.04, 0.17); }); },
-      tick: function (t) { pluck(1760, t, 0.06, 0.1, { wet: 0.05 }); },
-      error: function (t) { pluck(165, t, 0.3, 0.3, { wet: 0.08 }); pluck(165, t + 0.15, 0.36, 0.3, { wet: 0.08 }); }
-    },
-    space: {
-      name: 'Kosmos', desc: 'Lazer, portal və ulduz gəmisi interfeysi', wet: 0.26, bf: 300, oct: 2,
-      blip: function (t, f) { voice('triangle', f, t, 0.09, 0.09, { to: f * 1.25, a: 0.002, lp: 4500 }); voice('sine', f * 3.01, t, 0.04, 0.025, { a: 0.001, wet: 0 }); },
-      tap: function (t) { voice('sine', 2600, t, 0.06, 0.13, { to: 1300, slideT: 0.5, a: 0.001, wet: 0.1 }); },
-      select: function (t) { fm(880, t, 0.28, 0.17, 3.01, 2.2); voice('sine', 1760, t + 0.04, 0.2, 0.05, { to: 2640, a: 0.003 }); },
-      nav: function (t) { voice('sawtooth', 260, t, 0.14, 0.08, { to: 1100, slideT: 0.9, lp: 2800, a: 0.01 }); },
-      open: function (t) { hit(t, 0.35, 0.08, 400, 'bandpass', 2.5, { to: 3200, a: 0.12, wet: 0.2 }); voice('sine', 440, t + 0.12, 0.45, 0.14, { to: 880, slideT: 0.6, a: 0.02 }); voice('sine', 880, t + 0.18, 0.4, 0.1, { a: 0.02 }); },
-      correct: function (t) { [0, 0.07, 0.14].forEach(function (d, i) { fm([740, 932, 1245][i], t + d, 0.6, 0.16, 3.01, 1.6); }); voice('sine', 2489, t + 0.16, 0.5, 0.05, { a: 0.005 }); },
-      wrong: function (t) { voice('sawtooth', 420, t, 0.4, 0.17, { to: 70, lp: 1400, lpTo: 200, a: 0.004, wet: 0.1 }); voice('square', 105, t, 0.4, 0.07, { to: 55, lp: 500, a: 0.004, wet: 0 }); },
-      finish: function (t) { hit(t, 0.7, 0.08, 300, 'bandpass', 2, { to: 4200, a: 0.3, wet: 0.25 }); [0, 0.04, 0.08, 0.12].forEach(function (d, i) { fm([523.3, 659.3, 784, 1046.5][i] , t + 0.55 + d, 1.1, 0.15, 3.01, 1.3); }); },
-      tick: function (t) { voice('sine', 3400, t, 0.02, 0.09, { a: 0.001, wet: 0.1 }); },
-      error: function (t) { voice('square', 110, t, 0.1, 0.12, { lp: 900, a: 0.002, wet: 0 }); voice('square', 98, t + 0.13, 0.16, 0.12, { lp: 800, a: 0.002, wet: 0 }); }
-    }
+
   };
 
-  /* ---------- Orijinal oyun üslublu paketlər ---------- */
-  function each(t, list, step, fn) { list.forEach(function (f, i) { fn(f, t + i * step); }); }
-  function mk(name, desc, wet, bf, lead, drum, m) {
-    var n = function (t, list, step, dur, peak) { each(t, list, step, function (f, at) { lead(f, at, dur, peak); }); };
-    PACKS[name.id] = {
-      name: name.t, desc: desc, wet: wet, bf: bf, oct: 1.4,
-      blip: function (t, f) { lead(f, t, 0.08, 0.08); },
-      tap: function (t) { hit(t, 0.018, 0.12, 3800, 'bandpass', 2, { wet: 0 }); lead(m[0], t, 0.05, 0.09); },
-      select: function (t) { drum(t, 0.35); n(t, [m[1], m[2]], 0.055, 0.12, 0.16); },
-      nav: function (t) { hit(t, 0.12, 0.07, 700, 'bandpass', 1, { to: 3200, a: 0.05 }); lead(m[1], t + 0.03, 0.09, 0.1); },
-      open: function (t) { drum(t, 0.45); n(t, [m[0], m[2], m[3]], 0.075, 0.22, 0.16); },
-      correct: function (t) { drum(t, 0.4); n(t, [m[1], m[2], m[3], m[3] * 1.5], 0.08, 0.3, 0.18); },
-      wrong: function (t) { drum(t, 0.55); n(t, [m[0] * 0.75, m[0] * 0.707, m[0] / 2], 0.14, 0.32, 0.2); },
-      finish: function (t) { n(t, [m[0], m[1], m[2]], 0.13, 0.25, 0.18); drum(t + 0.42, 0.8); n(t + 0.42, [m[1], m[2], m[3]], 0, 1.2, 0.13); },
-      tick: function (t) { hit(t, 0.014, 0.14, 2800, 'bandpass', 5, { wet: 0 }); },
-      error: function (t) { n(t, [m[0] / 2, m[0] / 2], 0.14, 0.11, 0.22); }
-    };
-  }
-  function kick(t, p) { voice('sine', 130, t, 0.22, p, { to: 42, a: 0.001, wet: 0.02 }); }
-  mk({ id: 'coast', t: 'Qərb Sahili' }, '90-lar küçə oyunu: sürüşən sintezator və dərin bas', 0.14, 440,
-    function (f, t, d, p) { voice('square', f * 0.94, t, d, p * 0.45, { to: f, slideT: 0.25, lp: 2400 }); voice('sine', f / 2, t, d, p); },
-    function (t, p) { kick(t, p); hit(t + 0.02, 0.09, p * 0.4, 1600, 'bandpass', 1); }, [392, 466.2, 587.3, 784]);
-  mk({ id: 'neon', t: 'Neon Sürət' }, '80-lər sintveyv: parlaq arpeciolar', 0.26, 523,
-    function (f, t, d, p) { voice('triangle', f, t, d, p); voice('sawtooth', f, t, d, p * 0.25, { det: 12, lp: 3000 }); },
-    function (t, p) { kick(t, p * 0.8); }, [523.3, 659.3, 830.6, 1046.5]);
   /* ---------- Fayl səsləri (js/gta-sfx.js) ---------- */
   var clips = {};
   function clip(id, t, from, len, gain, rate) {
@@ -282,33 +195,29 @@
     }).then(function (buf) { return (clips[id] = buf); });
     c.then(go).catch(function () {});
   }
-  /* GTA Menyu: toxunma/seçim menyu səsi, qalan hadisələr San Andreas səs tembrindən qurulur */
+  /* GTA Menyu: menyu klikləri fayldan, cavab və sayım səsləri sadə, yumşaq tonlardır */
   function sa(t, rate, len, gain) { clip('sa', t, 0, len || 0.17, gain || 1.1, rate); }
-  mk({ id: 'gtamenu', t: 'GTA Menyu' }, 'GTA menyu və San Andreas səsləri bir paketdə', 0.12, 440, function () {}, function () {}, [440, 440, 440, 440]);
-  Object.assign(PACKS.gtamenu, {
+  function note(f, t, dur, peak) { voice('triangle', f, t, dur, peak, { a: 0.006, lp: 2600, wet: 0.08 }); voice('sine', f * 2, t, dur * 0.5, peak * 0.18, { a: 0.004, wet: 0.05 }); }
+  PACKS.gtamenu = {
+    name: 'GTA Menyu', desc: 'GTA menyu və San Andreas səsləri bir paketdə', wet: 0.12, bf: 440, oct: 1.4,
     tap: function (t) { clip('menu', t, 0, 0, 2.2); },
     select: function (t) { clip('menu', t, 0, 0, 2.6); },
     nav: function (t) { sa(t, 1); },
     open: function (t) { sa(t, 1); sa(t + 0.09, 1.5); },
-    correct: function (t) { sa(t, 1); sa(t + 0.11, 1.26); sa(t + 0.22, 1.68); },
-    wrong: function (t) { sa(t, 0.63); sa(t + 0.2, 0.47); },
+    /* rejim, variant, Əvvəlki / Növbəti = bölmə açılışı səsi */
+    mode: function (t) { this.open(t); },
+    start: function (t) { this.open(t); },
+    pick: function (t) { this.open(t); },
+    next: function (t) { this.open(t); },
+    prev: function (t) { this.open(t); },
+    correct: function (t) { clip('menu', t, 0, 0, 1.2); note(659.3, t + 0.02, 0.16, 0.2); note(987.8, t + 0.11, 0.34, 0.2); },
+    wrong: function (t) { clip('menu', t, 0, 0, 1.2); note(311.1, t + 0.02, 0.18, 0.22); note(233.1, t + 0.13, 0.34, 0.22); },
     finish: function (t) { [1, 1.26, 1.5, 2].forEach(function (r, i) { sa(t + i * 0.12, r); }); },
-    tick: function (t) { sa(t, 1.7, 0.06, 0.7); },
-    error: function (t) { [0, 0.15, 0.3].forEach(function (d) { sa(t + d, 0.55, 0.08); }); },
+    tick: function (t) { voice('sine', 880, t, 0.11, 0.2, { a: 0.003, wet: 0.04 }); voice('sine', 1760, t, 0.05, 0.05, { a: 0.002, wet: 0 }); },
+    go: function (t) { voice('sine', 1318.5, t, 0.45, 0.2, { a: 0.006, wet: 0.14 }); voice('sine', 1975.5, t, 0.3, 0.06, { a: 0.006 }); },
+    error: function (t) { note(196, t, 0.12, 0.22); note(196, t + 0.15, 0.2, 0.22); },
     blip: function (t, f) { sa(t, Math.max(0.6, Math.min(2.2, f / 440)), 0.07, 0.5); }
-  });
-
-  /* ---------- Sərt / haker paketləri ---------- */
-  function burst(t, n, gap, lo, hi, p) {
-    for (var i = 0; i < n; i++) voice('square', lo + Math.random() * (hi - lo), t + i * gap, gap * 0.8, p, { a: 0.001, lp: 5200, wet: 0.02 });
-  }
-  function clack(t, p) { hit(t, 0.012, p, 2600, 'bandpass', 3, { wet: 0 }); hit(t + 0.018, 0.02, p * 0.6, 900, 'bandpass', 2, { wet: 0 }); }
-  mk({ id: 'hacker', t: 'Haker Terminalı' }, 'Klaviatura tıqqıltısı, data axını, giriş siqnalı', 0.08, 600,
-    function (f, t, d, p) { voice('square', f, t, d * 0.7, p * 0.5, { a: 0.001, lp: 4200 }); },
-    function (t, p) { clack(t, p); }, [440, 880, 1174.7, 1760]);
-  PACKS.hacker.tap = function (t) { clack(t, 0.45); };
-  PACKS.hacker.select = function (t) { clack(t, 0.4); burst(t + 0.03, 3, 0.028, 900, 2600, 0.09); };
-  PACKS.hacker.open = function (t) { burst(t, 11, 0.024, 500, 3200, 0.08); voice('square', 1760, t + 0.28, 0.12, 0.1); };
+  };
 
   var PACK_IDS = Object.keys(PACKS);
 
@@ -323,21 +232,16 @@
       ui: s.ui !== false, answer: s.answer !== false, tick: s.tick !== false, vibe: s.vibe !== false
     };
   }
-  /* istifadəçinin öz seçimi admin ayarının üstündən tətbiq olunur */
-  var USER = 'seamanog_sound_user', user = {}, base = {};
-  try { user = JSON.parse(localStorage.getItem(USER)) || {}; } catch (e) {}
-  function configure(s) { base = s || {}; cfg = norm(Object.assign({}, base, user)); if (master) master.gain.value = cfg.vol / 100 * 1.25; }
-  function choose(patch) {
-    user = patch ? Object.assign(user, patch) : {};
-    try { localStorage.setItem(USER, JSON.stringify(user)); } catch (e) {}
-    configure(base);
-  }
+  /* Səs paketi yalnız admin paneldən seçilir */
+  try { localStorage.removeItem('seamanog_sound_user'); } catch (e) {}
+  function configure(s) { cfg = norm(s); if (master) master.gain.value = cfg.vol / 100 * 1.25; }
 
   /* ---------- Çalma ---------- */
   function run(pack, name, force) {
-    var c = ensure(force); if (!c || !PACKS[pack] || !PACKS[pack][name]) return;
+    var c = ensure(force); var P = PACKS[pack]; if (P && !P[name]) name = FALLBACK[name];
+    if (!c || !P || !P[name]) return;
     W = PACKS[pack].wet;
-    try { PACKS[pack][name](c.currentTime + 0.005); } catch (e) {}
+    try { P[name](c.currentTime + 0.005); } catch (e) {}
   }
   function play(name) {
     if (!enabled || !CAT[name] || !cfg[CAT[name]] || cfg.vol <= 0) return;
@@ -460,7 +364,7 @@
   window.SFX = {
     play: play, stamp: stamp, preview: preview, result: result, previewResult: previewResult, vibrate: vibrate,
     get enabled() { return enabled; },
-    setEnabled: setEnabled, configure: configure, choose: choose,
+    setEnabled: setEnabled, configure: configure,
     get config() { return Object.assign({}, cfg); },
     defaults: DEFAULT, normalize: norm,
     packs: PACK_IDS.map(function (id) { return { id: id, name: PACKS[id].name, desc: PACKS[id].desc }; }),

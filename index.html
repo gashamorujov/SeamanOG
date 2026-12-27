@@ -11,10 +11,11 @@
 <meta property="og:type" content="website">
 <script>
 /* Tema CSS-dən əvvəl tətbiq olunur — səhifə açılanda rəng "yanıb-sönmür" */
-(function(){var d=document.documentElement,t='blue',c={day:'#deeef2',night:'#07090c',blue:'#08182b'};try{var v=localStorage.getItem('seamanog_theme');if(c[v])t=v}catch(e){}d.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',c[t])})();
+(function(){var d=document.documentElement,t='blue',c={day:'#ffd21f',night:'#07090c',blue:'#08182b',sunset:'#2a1038',graphite:'#14161a',sonar:'#010d07'};try{var v=localStorage.getItem('seamanog_theme');if(v==='beacon'){v='graphite';localStorage.setItem('seamanog_theme',v)}if(c[v])t=v}catch(e){}d.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',c[t])})();
 </script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a2438'/%3E%3Cg fill='none' stroke='%23f5b942' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='32' cy='26' r='7'/%3E%3Cpath d='M32 33v17M22 40h20M24 50c4 3 12 3 16 0'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=20">
+<link rel="icon" type="image/png" href="images/favicon.png?v=29">
+<link rel="apple-touch-icon" href="images/apple-touch-icon.png?v=29">
+<link rel="stylesheet" href="css/style.css?v=29">
 </head>
 <body>
 <div class="bg-decor" aria-hidden="true"></div>
@@ -47,7 +48,7 @@
 
 <footer class="foot">
   <div class="foot-in">
-    <span>Dənizçi imtahanlarına hazırlıq platforması · <span class="glitch" data-text="BY GASHAM ORUJOV">BY GASHAM ORUJOV<i class="glitch-cur" aria-hidden="true"></i></span></span>
+    <span>Dənizçi imtahanlarına hazırlıq platforması · <span class="glitch" data-text="CREATED BY GASHAM ORUJOV">CREATED BY GASHAM ORUJOV<i class="glitch-cur" aria-hidden="true"></i></span></span>
   </div>
 </footer>
 
@@ -57,21 +58,20 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <noscript><p style="padding:20px">Bu sayt JavaScript tələb edir.</p></noscript>
-<script src="js/config.js?v=20"></script>
-<script src="data/exam.js?v=20"></script>
+<script src="js/config.js?v=29"></script>
+<script src="data/exam.js?v=29"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="js/store.js?v=20"></script>
-<script src="js/sync.js?v=20"></script>
-<script src="js/gta-sfx.js?v=20"></script>
-<script src="js/sound.js?v=20"></script>
-<script src="js/theme.js?v=20"></script>
-<script src="js/panel.js?v=20"></script>
-<script src="js/fx.js?v=20"></script>
-<script src="js/stats.js?v=20"></script>
-<script src="js/live.js?v=20"></script>
-<script src="js/notice.js?v=20"></script>
-<script src="js/app.js?v=20"></script>
-<script src="js/admin.js?v=20"></script>
+<script src="js/store.js?v=29"></script>
+<script src="js/sync.js?v=29"></script>
+<script src="js/gta-sfx.js?v=29"></script>
+<script src="js/sound.js?v=29"></script>
+<script src="js/theme.js?v=29"></script>
+<script src="js/fx.js?v=29"></script>
+<script src="js/stats.js?v=29"></script>
+<script src="js/live.js?v=29"></script>
+<script src="js/notice.js?v=29"></script>
+<script src="js/app.js?v=29"></script>
+<script src="js/admin.js?v=29"></script>
 </body>
 </html>

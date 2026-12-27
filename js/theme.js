@@ -9,12 +9,18 @@
   var DEFAULT = 'blue';
   var SVG = function (p) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>'; };
   var THEMES = [
-    { id: 'day', name: 'Day', desc: 'İşıqlı görünüş', color: '#deeef2',
+    { id: 'day', name: 'Day', desc: 'Siqnal bayrağı', color: '#ffd21f',
       icon: SVG('<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>') },
     { id: 'night', name: 'Night', desc: 'Qaranlıq, gözə rahat', color: '#07090c',
       icon: SVG('<path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8z"/>') },
     { id: 'blue', name: 'Blue', desc: 'Okean göyü', color: '#08182b',
-      icon: SVG('<path d="M12 3.2c3.4 4 5.8 7 5.8 10.1a5.8 5.8 0 0 1-11.6 0C6.2 10.2 8.6 7.2 12 3.2z"/><path d="M9.3 13.8a2.8 2.8 0 0 0 2.1 2.5"/>') }
+      icon: SVG('<path d="M12 3.2c3.4 4 5.8 7 5.8 10.1a5.8 5.8 0 0 1-11.6 0C6.2 10.2 8.6 7.2 12 3.2z"/><path d="M9.3 13.8a2.8 2.8 0 0 0 2.1 2.5"/>') },
+    { id: 'sunset', name: 'Sunset', desc: 'Dəniz qürubu', color: '#2a1038',
+      icon: SVG('<path d="M7 15a5 5 0 0 1 10 0M3 15h18M6 18.5h12M12 4v3M4.5 8.5l2 2M19.5 8.5l-2 2"/>') },
+    { id: 'graphite', name: 'Graphite', desc: 'Qrafit və qızılı', color: '#14161a',
+      icon: SVG('<path d="M12 3l9 9-9 9-9-9zM12 8l4 4-4 4-4-4z"/>') },
+    { id: 'sonar', name: 'Sonar', desc: 'Radar körpüsü', color: '#010d07',
+      icon: SVG('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6.4-6.4"/>') }
   ];
   var byId = {}; THEMES.forEach(function (t) { byId[t.id] = t; });
   var root = document.documentElement;
@@ -53,7 +59,7 @@
     if (!wrap || !btn || !menu) return;
     menu.innerHTML = THEMES.map(function (t) {
       return '<button type="button" class="theme-opt" role="menuitemradio" data-t="' + t.id + '" aria-checked="false" tabindex="-1">' +
-        '<span class="theme-sw sw-' + t.id + '">' + t.icon + '</span>' +
+        '<span class="tp tp-' + t.id + '" aria-hidden="true"><i class="tp-orb"></i><i class="tp-sea"></i><i class="tp-sea two"></i></span>' +
         '<span class="theme-tx"><b>' + t.name + '</b><small>' + t.desc + '</small></span>' +
         '<svg class="theme-ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>';
     }).join('');
@@ -79,18 +85,30 @@
     btn.addEventListener('click', function () { if (isOpen()) close(); else open(); });
     btn.addEventListener('keydown', function (e) { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!isOpen()) open(); } });
     items.forEach(function (b) {
-      b.addEventListener('click', function () { set(b.dataset.t); sfx(); close(true); });
+      b.addEventListener('click', function () {
+        var id = b.dataset.t, r = b.getBoundingClientRect();
+        sfx(); close(true);
+        if (id === current || REDUCED || !document.startViewTransition) return set(id);
+        /* yeni tema seçilən kartdan dalğa kimi yayılır */
+        root.style.setProperty('--vx', r.left + r.width / 2 + 'px');
+        root.style.setProperty('--vy', r.top + r.height / 2 + 'px');
+        root.classList.add('vt');
+        document.startViewTransition(function () { set(id, { silent: true }); })
+          .finished.finally(function () { root.classList.remove('vt'); });
+      });
     });
     menu.addEventListener('keydown', function (e) {
       var i = items.indexOf(document.activeElement);
-      if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
       else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
       else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
       else if (e.key === 'Tab') close();
     });
     document.addEventListener('pointerdown', function (e) { if (isOpen() && !wrap.contains(e.target)) close(); });
+    /* telefonda arxa qaraltıya toxunanda yalnız menyu bağlanır */
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) close(); });
     window.addEventListener('blur', function () { close(); });
     subs.push(sync); sync();
   }
