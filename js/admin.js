@@ -21,7 +21,7 @@ const toast = m => window.AppToast && window.AppToast(m);
 const catOf = tid => tid.split('-')[0];
 
 let tab = 'overview';
-let F = { q: '', page: 1, sel: new Set(), pick: false, pq: '', pc: '', ps: 0 };
+let F = { q: '', page: 1, sel: new Set(), pick: matchMedia('(min-width: 701px)').matches, pq: '', pc: '', ps: 0 };
 let unsub = null;
 
 const NAV = [
@@ -391,7 +391,7 @@ function toEntry(q) {
   return e;
 }
 function downloadSelected() {
-  const list = topicList().filter(x => F.sel.has(x.t.id));
+  const list = topicList().filter(x => !F.sel.size || F.sel.has(x.t.id));
   if (!list.length || !synced()) return;
   saveFile(`${list.length === 1 ? 'fenn-' + list[0].t.id : 'fennler-' + list.length}-${today()}.json`, {
     format: FORMAT, version: 2,
@@ -500,15 +500,22 @@ function topicsOf(cat) { const c = D.find(x => x.id === cat); return c ? c.topic
 function questions(am) {
   const all = topicList(), focus = document.activeElement && document.activeElement.id, scroll = F.ps || 0;
   am.innerHTML = `<div class="a-top"><div><h1>Suallar</h1><p class="sub">Fənləri seçin, sualları redaktə edin və ya JSON ilə toplu yeniləyin.</p></div><button class="btn pri" id="anew">Yeni sual</button></div>
-  <div class="card tp">
-    <div class="tp-bar"><div id="tsum"></div><div class="tp-acts"><button class="btn" id="tfind" aria-expanded="${F.pick}">Fənn seç</button><label class="btn" for="tup">JSON yüklə</label><input id="tup" type="file" accept=".json,application/json" hidden><button class="btn pri" id="tdl">JSON endir</button></div></div>
-    <div class="tp-chips" id="tchips"></div>
-    <div id="tpick" class="tp-pick" ${F.pick ? '' : 'hidden'}>
-      <input id="tq" class="tp-in" type="search" placeholder="Fənn adı ilə axtar" aria-label="Fənn axtar" value="${esc(F.pq)}">
-      <div class="seg tp-cats">${[['', 'Hamısı'], ...D.map(c => [c.id, CATN[c.id]])].map(a => `<button type="button" data-cat="${a[0]}" class="${a[0] === F.pc ? 'on' : ''}">${a[1]}</button>`).join('')}</div>
-      <div class="tp-acts"><button class="btn sm" id="tall"></button><button class="btn sm" id="tnone">Seçimi təmizlə</button></div>
-      <div class="tp-list" id="tlist"></div>
+  <div class="card fp">
+    <div class="fp-bar"><div id="tsum"></div><button class="btn pri" id="tfind" aria-expanded="${F.pick}">Fənn seç</button></div>
+    <div class="fp-chips" id="tchips"></div>
+    <div class="fp-json" id="tdrop">
+      <button type="button" class="fp-tile" id="tdl"><b></b><span></span></button>
+      <label class="fp-tile" for="tup" tabindex="0" id="tupl"><b>JSON yüklə</b><span>Faylı seçin və ya bura sürüşdürün</span></label>
+      <input id="tup" type="file" accept=".json,application/json" hidden>
     </div>
+  </div>
+  <div id="tpick" class="fp-pick" role="group" aria-label="Fənn seçimi" ${F.pick ? '' : 'hidden'}>
+    <div class="fp-head"><b>Fənn seçimi</b><button type="button" class="btn sm" data-close>Bağla</button></div>
+    <input id="tq" class="fp-in" type="search" placeholder="Fənn adı ilə axtar" aria-label="Fənn axtar" value="${esc(F.pq)}">
+    <div class="seg fp-cats">${[['', 'Hamısı'], ...D.map(c => [c.id, CATN[c.id]])].map(a => `<button type="button" data-cat="${a[0]}" class="${a[0] === F.pc ? 'on' : ''}">${a[1]}</button>`).join('')}</div>
+    <div class="fp-acts"><button type="button" class="btn sm" id="tall"></button><button type="button" class="btn sm" id="tnone">Seçimi təmizlə</button></div>
+    <div class="fp-list" id="tlist"></div>
+    <button type="button" class="btn pri fp-done" data-close></button>
   </div>
   <div class="qs-bar card"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
     <input id="fq" type="search" placeholder="Sual, variant, cavab və ya ID üzrə axtar" aria-label="Sual axtar" value="${esc(F.q)}"><span id="fn" aria-live="polite"></span></div>
@@ -517,8 +524,9 @@ function questions(am) {
   const drawSel = () => {
     const sel = all.filter(x => F.sel.has(x.t.id)), n = sel.reduce((m, x) => m + Store.adminList(x.t).length, 0);
     $('#tsum').innerHTML = `<span class="note">Seçim</span><b>${!sel.length ? 'Fənn seçilməyib' : sel.length === all.length ? `Bütün fənlər · ${num(n)} sual` : `${sel.length} fənn · ${num(n)} sual`}</b>`;
-    $('#tdl').disabled = !sel.length; $('#tdl').textContent = sel.length ? `JSON endir (${sel.length})` : 'JSON endir';
-    $('#tchips').innerHTML = sel.length === all.length ? '' : sel.slice(0, 6).map(x => `<button type="button" class="tp-chip" data-x="${x.t.id}" title="${esc(x.name)} — seçimdən çıxar"><span>${esc(x.name)}</span>×</button>`).join('') + (sel.length > 6 ? `<span class="note">+${sel.length - 6} fənn</span>` : '');
+    $('#tdl b').textContent = 'JSON endir'; $('#tdl span').textContent = sel.length ? `Seçilmiş ${sel.length} fənn` : `Bütün ${all.length} fənn`;
+    $('.fp-done').textContent = sel.length ? `Sualları göstər (${num(n)})` : 'Bütün sualları göstər';
+    $('#tchips').innerHTML = sel.length === all.length ? '' : sel.slice(0, 6).map(x => `<button type="button" class="fp-chip" data-x="${x.t.id}" title="${esc(x.name)} — seçimdən çıxar"><span>${esc(x.name)}</span>×</button>`).join('') + (sel.length > 6 ? `<span class="note">+${sel.length - 6} fənn</span>` : '');
   };
   const drawPick = () => {
     const list = shown(), top = $('#tlist').scrollTop;
@@ -526,8 +534,8 @@ function questions(am) {
     $('#tlist').innerHTML = D.map(c => {
       const g = list.filter(x => x.c.id === c.id); if (!g.length) return '';
       const on = g.filter(x => F.sel.has(x.t.id)).length;
-      return `<label class="tp-g"><input type="checkbox" data-g="${c.id}" ${on === g.length ? 'checked' : ''}><span>${CATN[c.id]}</span><em>${on}/${g.length}</em></label>` +
-        g.map(x => `<label class="tp-i"><input type="checkbox" data-t="${x.t.id}" ${F.sel.has(x.t.id) ? 'checked' : ''}><span>${esc(x.name)}</span><em>${Store.adminList(x.t).length}</em></label>`).join('');
+      return `<label class="fp-g"><input type="checkbox" data-g="${c.id}" ${on === g.length ? 'checked' : ''}><span>${CATN[c.id]}</span><em>${on}/${g.length}</em></label>` +
+        g.map(x => `<label class="fp-i"><input type="checkbox" data-t="${x.t.id}" ${F.sel.has(x.t.id) ? 'checked' : ''}><span>${esc(x.name)}</span><em>${Store.adminList(x.t).length}</em></label>`).join('');
     }).join('') || '<p class="empty">Belə fənn tapılmadı.</p>';
     $('#tlist').scrollTop = top;
   };
@@ -577,7 +585,11 @@ function questions(am) {
   });
   };
   const pick = (ids, on) => { ids.forEach(id => on ? F.sel.add(id) : F.sel.delete(id)); F.page = 1; drawSel(); drawPick(); drawList(); };
-  $('#tfind').onclick = () => { F.pick = !F.pick; $('#tpick').hidden = !F.pick; $('#tfind').setAttribute('aria-expanded', F.pick); if (F.pick) $('#tq').focus(); };
+  const openPick = on => { F.pick = on; $('#tpick').hidden = !on; $('#tfind').setAttribute('aria-expanded', on); };
+  $('#tfind').onclick = () => { openPick(!F.pick); if (F.pick && matchMedia('(min-width: 701px)').matches) $('#tq').focus(); };
+  am.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { openPick(false); $('#tfind').focus(); });
+  $('#tpick').onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); openPick(false); $('#tfind').focus(); } };
+  $('#tupl').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#tup').click(); } };
   $('#tq').oninput = e => { F.pq = e.target.value; drawPick(); };
   am.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { F.pc = b.dataset.cat; am.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x === b)); drawPick(); });
   $('#tall').onclick = () => pick(shown().map(x => x.t.id), true);
@@ -586,11 +598,16 @@ function questions(am) {
   $('#tlist').onscroll = e => { F.ps = e.target.scrollTop; };
   $('#tchips').onclick = e => { const id = e.target.closest('[data-x]')?.dataset.x; if (id) pick([id], false); };
   $('#tdl').onclick = downloadSelected;
-  $('#tup').onchange = async e => {
-    const data = await readJSON(e.target); if (!data) return;
+  const upload = async input => {
+    const data = await readJSON(input); if (!data) return;
     if (data.format !== FORMAT) return toast('Bu fənn JSON faylı deyil. Tam nüsxəni "Ehtiyat" bölməsindən bərpa edin.');
     importData(data);
   };
+  $('#tup').onchange = e => upload(e.target);
+  const drop = $('#tdrop');
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); upload({ files: e.dataTransfer.files, value: '' }); };
   let timer;
   $('#fq').oninput = e => { F.q = e.target.value; F.page = 1; clearTimeout(timer); timer = setTimeout(() => { if (document.contains(e.target)) drawList(); }, 180); };
   $('#anew').onclick = () => { if (F.sel.size !== 1) { toast('Yeni sual üçün yalnız bir fənn seçin.'); return; } editor(null, [...F.sel][0]); };
